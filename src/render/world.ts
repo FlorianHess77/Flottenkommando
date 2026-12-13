@@ -7,6 +7,7 @@ import type { Engine } from './engine';
 import { PathRibbon } from './pathRibbon';
 import { ShipView, toWorld } from './shipView';
 import { ParticleSystem } from './particles';
+import { attachDecal, holeKey } from './decals';
 import { floodFraction, listDegrees, trimDegrees } from '../core/damage';
 import { windVector } from '../core/state';
 import { DEG } from '../core/units';
@@ -22,6 +23,11 @@ interface Entry {
   /** Akkumulatoren für die Partikelerzeugung */
   emitSmoke: number;
   emitFlame: number;
+  /** Sichtbare Trefferspuren nach Schlüssel */
+  decals: Map<string, THREE.Mesh>;
+  /** Während einer Salve: bereits vorher sichtbare Spuren; neue erst beim Einschlag */
+  holdKeys: Set<string> | null;
+  revealCount: number;
 }
 
 const SMOKE_COLORS = [new THREE.Color(0x26241f), new THREE.Color(0x3a3733), new THREE.Color(0x4a4640)];
@@ -130,6 +136,53 @@ export class WorldView {
     }
   }
 
+  // ---- Trefferspuren ----------------------------------------------------------
+
+  /** Neue Trefferspuren erst beim Einschlag zeigen (siehe revealHole). */
+  holdHoles(): void {
+    for (const e of this.entries.values()) {
+      e.holdKeys = new Set(e.decals.keys());
+      e.revealCount = 0;
+    }
+  }
+
+  revealHole(shipId: string): void {
+    const e = this.entries.get(shipId);
+    if (!e) return;
+    e.revealCount++;
+    this.updateDecals(e);
+  }
+
+  releaseHoles(): void {
+    for (const e of this.entries.values()) {
+      e.holdKeys = null;
+      this.updateDecals(e);
+    }
+  }
+
+  private updateDecals(e: Entry): void {
+    const holes = e.ship.damage.holes;
+    let allowed = holes;
+    if (e.holdKeys) {
+      const hold = e.holdKeys;
+      const fresh = holes.filter((h) => !hold.has(holeKey(h))).slice(0, e.revealCount);
+      allowed = holes.filter((h) => hold.has(holeKey(h))).concat(fresh);
+    }
+    const want = new Set(allowed.map(holeKey));
+    for (const [k, m] of e.decals) {
+      if (!want.has(k)) {
+        m.removeFromParent();
+        e.decals.delete(k);
+      }
+    }
+    for (const h of allowed) {
+      const k = holeKey(h);
+      if (e.decals.has(k)) continue;
+      const m = attachDecal(e.view.model.body, h, e.view.spec.beam);
+      if (m) e.decals.set(k, m);
+    }
+  }
+
   /** Versenkte Schiffe, deren Sinken erst beim Granateneinschlag beginnen soll. */
   private readonly deferredSink = new Set<string>();
 
@@ -157,12 +210,13 @@ export class WorldView {
         const owner = state.players.find((p) => p.id === ship.owner);
         const nation = NATIONS[owner?.nation ?? 'rn'];
         const view = new ShipView(SHIP_CLASSES[ship.classId], nation, owner?.color ?? 0xffffff, this.engine);
-        e = { view, ship, display: { ...ship.motion }, sinking: ship.sunk ? 999 : null, wrecked: new Set(), emitSmoke: 0, emitFlame: 0 };
+        e = { view, ship, display: { ...ship.motion }, sinking: ship.sunk ? 999 : null, wrecked: new Set(), emitSmoke: 0, emitFlame: 0, decals: new Map(), holdKeys: null, revealCount: 0 };
         this.entries.set(ship.id, e);
       }
       e.ship = ship;
       if (!this.anim || !this.anim.paths[ship.id]) e.display = { ...ship.motion };
       if (ship.sunk && e.sinking === null && !this.deferredSink.has(ship.id)) e.sinking = 0;
+      this.updateDecals(e);
       for (const m of ship.destroyedMounts) {
         if (e.wrecked.has(m)) continue;
         e.wrecked.add(m);

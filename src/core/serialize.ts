@@ -52,6 +52,8 @@ export function deserializeGame(json: string): GameState {
     const m = s.motion;
     if (!num(m.x) || !num(m.y) || !num(m.heading) || !num(m.speed)) throw new SaveFormatError('Ungültige Schiffsposition.');
     const d = s.damage;
+    // Trefferspuren kamen nachträglich hinzu: fehlende Liste ergänzen
+    if (isObj(d) && !Array.isArray(d.holes)) d.holes = [];
     if (!isObj(d) || !Array.isArray(d.fires) || !Array.isArray(d.leaks) || !isObj(d.water) || !num(d.engine)
       || !COMPARTMENTS.every((c) => num((d.water as Record<string, unknown>)[c]))
       || !['balanced', 'fires', 'flooding', 'repair'].includes(String(d.focus))) {

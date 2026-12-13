@@ -14,7 +14,7 @@ import {
   addLog, cloneState, currentPlayer, windVector, type AimState, type GameState, type GunGroupId,
   type ShipState, type WeaponGroupState,
 } from './state';
-import { applyHit, applyNearMiss, listDispersionFactor, type DamageEffect } from './damage';
+import { applyHit, applyNearMiss, recordHole, listDispersionFactor, type DamageEffect } from './damage';
 import { RuleError, checkGameOver, updateEliminations } from './turn';
 import { DEG, angleDiff, wrapAngle } from './units';
 
@@ -223,6 +223,7 @@ export function fireSalvo(state: GameState, shipId: string, group: GunGroupId): 
         };
         shell.hit = hit;
         const wasSunk = target.sunk;
+        recordHole(target, info.local, info.face, pen.outcome, gun.caliber);
         hit.effects = applyHit(next, target, hit, player.id, aim.ammo, gun.caliber);
         if (!wasSunk && target.sunk) sunk.push(target.id);
       } else {

@@ -60,7 +60,8 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    die dabei sinken, sieht man nach der Übergabe untergehen.
 7. **Schäden:** Im Infopanel zeigt die Zeile „Schäden“ Symbole: 🔥 Brände, 💧 Wasser im Schiff,
    ↘/↙ Schlagseite, ⚙ Maschinenleistung, „Ruder!“ (blockiert), ✕ zerstörte Lafetten. **🔧** öffnet
-   den Schadensbericht. Dort wählst du den **Schwerpunkt der Schadenskontrolle**: Ausgewogen,
+   den Schadensbericht mit Seitenriss und Draufsicht des Schiffs: Wasser in den Abteilungen,
+   Brände, Trefferlöcher, zerstörte Türme, Maschine, Ruder und Schlagseite auf einen Blick. Dort wählst du den **Schwerpunkt der Schadenskontrolle**: Ausgewogen,
    Brände, Lecks oder Reparatur.
 8. **Sieg:** Es gewinnt, wer als Letzter schwimmende Schiffe hat. Mit Rundenlimit gewinnt nach der
    letzten Runde die meiste versenkte Tonnage (bei Gleichstand die meiste verbliebene).
@@ -234,6 +235,13 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   brennende Schiffe flüssig bleiben. Der Rauch zieht mit dem Wind.
 - Alle Werte stehen als Konstanten oben in `src/core/damage.ts` und in der Schiffskonfiguration
   (`damageControl`).
+- **Trefferspuren:** Jeder Treffer hinterlässt am Modell eine bleibende Spur: ein schwarzes Loch
+  mit Brandrand bei Durchschlag, Durchschuss oder HE-Treffer, sonst einen Brandfleck. Die Spur wird
+  per Strahl auf die echte Modelloberfläche gesetzt (Rumpf, Aufbauten oder Turm) und dreht mit dem
+  Turm mit. Spuren sind Teil des Spielstands (höchstens 40 je Schiff) und erscheinen erst, wenn die
+  Granate einschlägt.
+- Der Schadensbericht zeichnet das Schiff als SVG direkt aus der Schiffskonfiguration. Neue oder
+  geänderte Klassen erscheinen dort also automatisch richtig.
 - Spielstände aus Meilenstein 2/3 werden beim Laden automatisch übernommen (ohne Schäden).
 
 **Nationen**

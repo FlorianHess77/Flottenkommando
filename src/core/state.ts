@@ -87,6 +87,20 @@ export interface LeakState {
   rate: number;
 }
 
+/** Bleibende Trefferspur am Rumpf (Loch oder Brandfleck), in Schiffskoordinaten. */
+export interface HoleMark {
+  /** längs (+ = Bug), quer (+ = Steuerbord), Höhe über der Wasserlinie (m) */
+  x: number;
+  y: number;
+  z: number;
+  /** Radius in m */
+  r: number;
+  /** getroffene Fläche */
+  face: 'top' | 'side' | 'end';
+  /** Durchschlag (Loch) oder nur Brandfleck */
+  pen: boolean;
+}
+
 export type SinkCause = 'structure' | 'flooding' | 'capsize' | 'magazine' | 'collision';
 
 export interface DamageState {
@@ -102,6 +116,8 @@ export interface DamageState {
   sinkCause: SinkCause | null;
   /** Wer zuletzt getroffen hat (für die Wertung, wenn Brand/Wasser das Schiff versenken) */
   lastHitBy: PlayerId | null;
+  /** Sichtbare Trefferspuren (höchstens MAX_HOLES, älteste fallen weg) */
+  holes: HoleMark[];
 }
 
 /** Einschlagsmarkierung eigener Schüsse (zum Einschießen). */
@@ -168,6 +184,7 @@ export function emptyDamage(): DamageState {
     focus: 'balanced',
     sinkCause: null,
     lastHitBy: null,
+    holes: [],
   };
 }
 

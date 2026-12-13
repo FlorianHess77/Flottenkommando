@@ -262,6 +262,7 @@ export class FirePanel {
     const pendingSink = new Set(result.sunk);
     this.d.setHiddenImpacts(hidden);
     this.d.world.deferSinking(pendingSink);
+    this.d.world.holdHoles();
     this.d.commit(result.state, true);
     const names = new Map(result.state.ships.map((s) => [s.id, s.name]));
     this.d.world.setAimLine(null, 0, 0, 0);
@@ -277,6 +278,7 @@ export class FirePanel {
         const m = newImpacts[i];
         if (m) hidden.delete(impactKey(m));
         this.d.setHiddenImpacts(hidden);
+        if (shell.hit) this.d.world.revealHole(shell.hit.shipId);
         if (shell.hit && pendingSink.delete(shell.hit.shipId)) this.d.world.releaseSinking(shell.hit.shipId);
       },
     });
@@ -285,6 +287,7 @@ export class FirePanel {
       this.salvo = null;
       this.d.setHiddenImpacts(new Set());
       this.d.world.releaseSinking();
+      this.d.world.releaseHoles();
       const hits = result.shells.filter((s) => s.hit).length;
       if (hits === 0) this.d.toast(`${result.shells.length} Granaten – kein Treffer`);
       if (this.d.getState().phase === 'gameOver') {

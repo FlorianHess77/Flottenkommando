@@ -13,7 +13,7 @@ import { RuleError } from './errors';
 import type { MotionLimits } from './kinematics';
 import { chance, nextFloat } from './rng';
 import {
-  COMPARTMENTS, addLog, type Compartment, type DamageControlFocus, type GameState, type PlayerId,
+  COMPARTMENTS, addLog, type Compartment, type DamageControlFocus, type GameState, type HoleMark, type PlayerId,
   type ShipState, type SinkCause,
 } from './state';
 import { clamp } from './units';
@@ -56,6 +56,8 @@ export const CAPSIZE_LIST_DEG = 30;
 const LIST_PER_BUOYANCY = 120;
 const TRIM_PER_BUOYANCY = 25;
 const MAX_FIRES = 5;
+/** Höchstzahl gespeicherter Trefferspuren je Schiff. */
+export const MAX_HOLES = 40;
 
 /** Wirkung der Schadenskontrolle je Schwerpunkt (Brände, Lecks, Reparatur). */
 const FOCUS_FACTORS: Readonly<Record<DamageControlFocus, { fires: number; flooding: number; repair: number }>> = {
@@ -262,6 +264,15 @@ export function applyHit(state: GameState, ship: ShipState, hit: HitInput, by: P
 
   applyStructureDamage(state, ship, hit.damage, by);
   return fx;
+}
+
+/** Trefferspur speichern: Loch bei Durchschlag/Durchschuss, sonst Brandfleck. */
+export function recordHole(ship: ShipState, local: Vec3, face: HoleMark['face'], outcome: HitOutcome, caliber: number): void {
+  const pen = outcome === 'penetration' || outcome === 'overpenetration' || outcome === 'heHit';
+  const r = (pen ? 0.5 + caliber / 140 : 0.6 + caliber / 110) * (outcome === 'ricochet' ? 0.6 : 1);
+  const round = (v: number): number => Math.round(v * 100) / 100;
+  ship.damage.holes.push({ x: round(local.x), y: round(local.y), z: round(local.z), r: round(r), face, pen });
+  if (ship.damage.holes.length > MAX_HOLES) ship.damage.holes.splice(0, ship.damage.holes.length - MAX_HOLES);
 }
 
 /** Nahtreffer schwerer Granaten können Lecks schlagen. */

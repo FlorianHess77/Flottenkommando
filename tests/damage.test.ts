@@ -4,7 +4,7 @@ import { makeGame } from './helpers';
 import { endTurn, executeMovement, resolveRoundEnd, RuleError } from '../src/core/turn';
 import {
   CAPSIZE_LIST_DEG, addLeak, applyHit, floodFraction, listDegrees, motionLimits, resolveDamage,
-  setDamageControlFocus, startFire, type HitInput,
+  setDamageControlFocus, startFire, recordHole, MAX_HOLES, type HitInput,
 } from '../src/core/damage';
 import { deserializeGame, serializeGame } from '../src/core/serialize';
 import { createRng } from '../src/core/rng';
@@ -187,6 +187,21 @@ describe('Rundenende: Brände, Wasser, Schadenskontrolle', () => {
     const a = make(), b = make();
     for (let i = 0; i < 5; i++) { resolveRoundEnd(a); resolveRoundEnd(b); }
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  });
+});
+
+describe('Trefferspuren', () => {
+  it('Durchschlag hinterlässt ein Loch, Abpraller einen kleineren Brandfleck; Anzahl begrenzt', () => {
+    const g = game();
+    const t = target(g);
+    recordHole(t, { x: 10, y: 15, z: 4 }, 'side', 'penetration', 381);
+    recordHole(t, { x: -20, y: -15, z: 6 }, 'side', 'ricochet', 381);
+    expect(t.damage.holes[0]!.pen).toBe(true);
+    expect(t.damage.holes[1]!.pen).toBe(false);
+    expect(t.damage.holes[1]!.r).toBeLessThan(t.damage.holes[0]!.r * 1.2);
+    for (let i = 0; i < MAX_HOLES + 5; i++) recordHole(t, { x: i, y: 0, z: 8 }, 'top', 'heHit', 152);
+    expect(t.damage.holes).toHaveLength(MAX_HOLES);
+    expect(deserializeGame(serializeGame(g)).ships.find((s) => s.id === t.id)!.damage.holes).toEqual(t.damage.holes);
   });
 });
 

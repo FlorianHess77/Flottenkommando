@@ -6,6 +6,7 @@ import {
 import { currentPlayer, playerById, shipsOf, type DamageControlFocus, type GameState, type LogEntry, type ShipState } from '../core/state';
 import { RuleError, endTurn, executeMovement, setOrders } from '../core/turn';
 import { CAPSIZE_LIST_DEG, FOCUS_LABEL, SINK_CAUSE_LABEL, floodFraction, listDegrees, motionLimits, setDamageControlFocus } from '../core/damage';
+import { listGauge, sideView, statusColor, topView } from '../ui/damageDiagram';
 import { DEG, headingToDegrees, msToKnots, wrapAngle } from '../core/units';
 import type { Engine } from '../render/engine';
 import { WorldView } from '../render/world';
@@ -282,7 +283,7 @@ export class GameScreen implements Screen {
           ship.owner === this.me && this.mode !== 'animating' ? button('🔧', () => this.openDamageCard(ship.id), 'tiny') : null))));
   }
 
-  /** Schadensbericht und Schwerpunkt der Schadenskontrolle für ein eigenes Schiff. */
+  /** Schadensbericht mit Schiffsdiagramm und Schwerpunkt der Schadenskontrolle. */
   private openDamageCard(shipId: string): void {
     const ship = this.state.ships.find((s) => s.id === shipId);
     if (!ship || ship.sunk) return;
@@ -290,24 +291,32 @@ export class GameScreen implements Screen {
     const d = ship.damage;
     const close = (): void => overlay.remove();
     const flood = floodFraction(ship);
-    const list = listDegrees(ship);
     const leakRate = d.leaks.reduce((a, l) => a + l.rate, 0);
-    const mains = spec.mounts.map((m, i) => ({ m, i })).filter((x) => x.m.group === 'main' || x.m.group === 'secondary');
-    const lost = mains.filter((x) => ship.destroyedMounts.includes(x.i)).length;
-    const rows: [string, string][] = [
-      ['Struktur', `${Math.round((ship.structure / spec.structure) * 100)} %`],
-      ['Brände', d.fires.length === 0 ? 'keine' : d.fires.map((f) => '🔥'.repeat(f.intensity)).join('  ') + (d.fires.some((f) => f.nearMagazine) ? ' – nahe Munitionskammer!' : '')],
-      ['Lecks', d.leaks.length === 0 ? 'keine' : `${d.leaks.length} (≈ ${Math.round((leakRate / spec.buoyancy) * 100)} % Auftrieb/Runde)`],
-      ['Wasser im Schiff', `${Math.round(flood * 100)} % der Auftriebsreserve`],
-      ['Schlagseite', Math.abs(list) < 0.5 ? 'keine' : `${Math.abs(list).toFixed(1)}° nach ${list > 0 ? 'Steuerbord' : 'Backbord'} (kentert ab ${CAPSIZE_LIST_DEG}°)`],
-      ['Maschine', d.engine <= 0.01 ? 'intakt' : `${Math.round((1 - d.engine) * 100)} % Leistung`],
-      ['Ruder', d.rudderJam === null ? 'klar' : `blockiert (${helmText({ mode: 'rudder', rudder: d.rudderJam })})`],
-      ['Feuerleitung', ship.fireControlPenalty <= 1.01 ? 'intakt' : `beschädigt (Streuung +${Math.round((ship.fireControlPenalty - 1) * 100)} %)`],
-      ['Geschütze', lost === 0 ? 'alle einsatzbereit' : `${lost} von ${mains.length} Lafetten zerstört`],
-    ];
-    const setFocus = (f: DamageControlFocus): void => {
+    const guns = spec.mounts.map((m, i) => ({ m, i })).filter((x) => x.m.group === 'main' || x.m.group === 'secondary');
+    const lost = guns.filter((x) => ship.destroyedMounts.includes(x.i)).length;
+    const pct = Math.round((ship.structure / spec.structure) * 100);
+    const fireLevel = d.fires.reduce((a, fi) => a + fi.intensity, 0);
+    const row = (icon: string, label: string, value: string, level: number): HTMLElement =>
+      el('div', { class: 'dmg-stat' },
+        el('span', { class: 'dmg-icon', text: icon }),
+        el('span', { class: 'dmg-label', text: label }),
+        el('span', { class: 'dmg-value', style: `color:${statusColor(level)}`, text: value }));
+    const stats = el('div', { class: 'dmg-stats' },
+      el('div', { class: 'dmg-stat' },
+        el('span', { class: 'dmg-icon', text: '🛡' }),
+        el('span', { class: 'dmg-label', text: 'Struktur' }),
+        el('span', { class: 'dmg-value' },
+          el('span', { class: 'bar wide' }, el('i', { style: `width:${pct}%;background:${statusColor(pct > 60 ? 0 : pct > 30 ? 0.3 : 1)}` })),
+          ` ${pct} %`)),
+      row('🔥', 'Brände', d.fires.length === 0 ? 'keine' : `${d.fires.length}${d.fires.some((fi) => fi.nearMagazine) ? ' · Munition in Gefahr!' : ''}`, Math.min(1, fireLevel / 3)),
+      row('💧', 'Wasser', d.leaks.length === 0 && flood < 0.005 ? 'trocken' : `${Math.round(flood * 100)} %${d.leaks.length ? ` · ${d.leaks.length} Leck${d.leaks.length > 1 ? 's' : ''} (+${Math.round((leakRate / spec.buoyancy) * 100)} %/Rd.)` : ''}`, Math.min(1, flood * 1.6 + (d.leaks.length ? 0.2 : 0))),
+      row('⚙', 'Maschine', d.engine <= 0.01 ? 'volle Leistung' : `${Math.round((1 - d.engine) * 100)} % Leistung`, d.engine / 0.8),
+      row('⎈', 'Ruder', d.rudderJam === null ? 'klar' : `klemmt: ${helmText({ mode: 'rudder', rudder: d.rudderJam })}`, d.rudderJam === null ? 0 : 1),
+      row('🎯', 'Feuerleitung', ship.fireControlPenalty <= 1.01 ? 'intakt' : `+${Math.round((ship.fireControlPenalty - 1) * 100)} % Streuung`, Math.min(1, (ship.fireControlPenalty - 1) / 1.2)),
+      row('💥', 'Geschütze', lost === 0 ? `alle ${guns.length} bereit` : `${lost} von ${guns.length} zerstört`, guns.length ? lost / guns.length : 0));
+    const setFocus = (fc: DamageControlFocus): void => {
       try {
-        this.commit(setDamageControlFocus(this.state, shipId, f));
+        this.commit(setDamageControlFocus(this.state, shipId, fc));
       } catch (e) {
         if (e instanceof RuleError) this.toast(e.message); else throw e;
       }
@@ -315,15 +324,20 @@ export class GameScreen implements Screen {
       this.openDamageCard(shipId);
     };
     const overlay = el('div', { class: 'overlay' }, el('div', { class: 'card damage-card' },
-      el('h2', { text: `Schadensbericht – ${ship.name}` }),
-      el('div', { class: 'damage-cols' },
-        el('table', { class: 'info' }, ...rows.map(([k, v]) => tr(k, v))),
-        el('div', { class: 'damage-dc' },
-          el('div', { class: 'label', text: 'Schadenskontrolle' }),
-          ...(['balanced', 'fires', 'flooding', 'repair'] as const).map((f) =>
-            button(FOCUS_LABEL[f], () => setFocus(f), `small ${d.focus === f ? 'active' : ''}`)),
-          el('p', { class: 'sub', text: FOCUS_HINT[d.focus] }),
-          button('Schließen', close, 'primary')))));
+      el('div', { class: 'dmg-head' },
+        el('div', {}, el('h2', { text: ship.name }), el('span', { class: 'sub', text: `${spec.name} · Schadensbericht` })),
+        button('✕', close, 'small')),
+      el('div', { class: 'dmg-layout' },
+        el('div', { class: 'dmg-left' }, sideView(ship), topView(ship)),
+        el('div', { class: 'dmg-right' },
+          el('div', { class: 'dmg-gauge-wrap' }, listGauge(ship),
+            el('span', { class: 'sub', text: `Schlagseite · kentert ab ${CAPSIZE_LIST_DEG}°` })),
+          stats)),
+      el('div', { class: 'dmg-dc' },
+        el('span', { class: 'label', text: 'Schadenskontrolle' }),
+        ...(['balanced', 'fires', 'flooding', 'repair'] as const).map((fc) =>
+          button(FOCUS_LABEL[fc], () => setFocus(fc), `small ${d.focus === fc ? 'active' : ''}`)),
+        el('span', { class: 'dmg-hint', text: FOCUS_HINT[d.focus] }))));
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
     this.root.append(overlay);
   }
