@@ -13,6 +13,7 @@ import {
 } from './state';
 import { ROUND_SECONDS, SIM_DT } from './units';
 import { RuleError } from './errors';
+import { advanceTorpedoes, checkTorpedoContacts, stepDepth, type TorpedoHitEvent } from './underwater';
 import { applyCollisionLeak, applyStructureDamage, motionLimits, resolveDamage, sinkShip } from './damage';
 
 export { RuleError };
@@ -37,6 +38,8 @@ export interface MoveResult {
   paths: Record<string, PathSample[]>;
   collisions: CollisionEvent[];
   edgeStops: string[];
+  /** Schiffe, die während der Fahrt in einen Torpedo gelaufen sind */
+  torpedoHits: (TorpedoHitEvent & { t: number })[];
 }
 
 export function setOrders(state: GameState, shipId: string, orders: MotionOrders): GameState {
@@ -64,6 +67,7 @@ export function executeMovement(state: GameState): MoveResult {
   const collisions: CollisionEvent[] = [];
   const edgeStops = new Set<string>();
   const hitPairs = new Set<string>();
+  const torpedoHits: (TorpedoHitEvent & { t: number })[] = [];
   for (const s of movers) paths[s.id] = [{ ...s.motion, t: 0 }];
   // Schäden (Maschine, Ruder, Wasser) begrenzen die Fahrt für die ganze Runde
   const limits = new Map(movers.map((s) => [s.id, motionLimits(s)]));
@@ -91,6 +95,8 @@ export function executeMovement(state: GameState): MoveResult {
       for (let b = a + 1; b < all.length; b++) {
         const sb = all[b]!;
         if (!proposed.has(sa.id) && !proposed.has(sb.id)) continue;
+        // Getauchte U-Boote laufen unter Schiffen durch
+        if (sa.depth >= 8 || sb.depth >= 8) continue;
         const mb = proposed.get(sb.id) ?? sb.motion;
         if (!capsulesCollide(shipCapsule(sa, ma), shipCapsule(sb, mb))) continue;
         if (proposed.has(sa.id)) blocked.add(sa.id);
@@ -117,14 +123,18 @@ export function executeMovement(state: GameState): MoveResult {
       if (!m) continue;
       // Blockierte Schiffe bleiben stehen und verlieren ihre Fahrt
       s.motion = blocked.has(s.id) ? { ...s.motion, speed: 0 } : m;
+      s.depth = stepDepth(s, SIM_DT);
       if (i % every === 0 || i === steps || blocked.has(s.id)) paths[s.id]!.push({ ...s.motion, t });
+    }
+    if (next.torpedoes.length > 0) {
+      for (const h of checkTorpedoContacts(next, movers)) torpedoHits.push({ ...h, t });
     }
   }
 
   next.phase = 'fire';
   updateEliminations(next);
   if (checkGameOver(next)) next.phase = 'gameOver';
-  return { state: next, paths, collisions, edgeStops: [...edgeStops] };
+  return { state: next, paths, collisions, edgeStops: [...edgeStops], torpedoHits };
 }
 
 /** Markiert Spieler ohne schwimmende Schiffe als ausgeschieden. */
@@ -208,6 +218,8 @@ export function endTurn(state: GameState): { state: GameState; roundEnded: boole
  */
 export function resolveRoundEnd(state: GameState): void {
   const logStart = state.log.length;
+  // Torpedos laufen weiter (60 s), danach wirken Brände und Wassereinbruch
+  state.lastRoundEvents = advanceTorpedoes(state);
   resolveDamage(state);
   // Einträge dieser Phase kennzeichnen (für den Schadensbericht beim Zugbeginn).
   // Das Log ist auf 200 Einträge begrenzt; markiert werden nur die neuen am Ende.

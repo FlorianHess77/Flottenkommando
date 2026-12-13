@@ -99,7 +99,9 @@ export function trimDegrees(ship: ShipState): number {
 export function motionLimits(ship: ShipState): MotionLimits {
   const d = ship.damage;
   const speedFactor = Math.max(0.1, (1 - d.engine) * (1 - 0.6 * Math.min(1, floodFraction(ship))));
-  return { speedFactor, jammedRudder: d.rudderJam, maxSpeedOverrideKn: null };
+  const sub = SHIP_CLASSES[ship.classId].submarine;
+  const submerged = sub && (ship.depth > 2 || (ship.orders.dive ?? 'surface') !== 'surface');
+  return { speedFactor, jammedRudder: d.rudderJam, maxSpeedOverrideKn: submerged ? sub.submergedSpeedKn : null };
 }
 
 /** Zusätzliche Streuung durch Schlagseite. */
@@ -108,11 +110,11 @@ export function listDispersionFactor(ship: ShipState): number {
 }
 
 /** Ist eine Waffenlafette in der Nähe dieser Längsposition (Munitionskammer)? */
-function nearMagazine(spec: ShipClassSpec, xf: number): boolean {
+export function nearMagazine(spec: ShipClassSpec, xf: number): boolean {
   return spec.mounts.some((m) => m.group === 'main' && Math.abs(m.x - xf) < 0.08);
 }
 
-function compartmentAt(xf: number, side: number): Compartment {
+export function compartmentAt(xf: number, side: number): Compartment {
   const s = side >= 0 ? 'S' : 'P';
   if (xf > 0.17) return `bow${s}`;
   if (xf < -0.17) return `stern${s}`;
@@ -145,7 +147,7 @@ export function sinkShip(state: GameState, ship: ShipState, by: PlayerId | null,
   }
 }
 
-function detonateMagazine(state: GameState, ship: ShipState, by: PlayerId | null): void {
+export function detonateMagazine(state: GameState, ship: ShipState, by: PlayerId | null): void {
   addLog(state, `Die Munitionskammer der ${ship.name} explodiert!`);
   ship.structure = 0;
   sinkShip(state, ship, by, 'magazine');

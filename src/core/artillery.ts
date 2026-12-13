@@ -84,7 +84,7 @@ export function groupStatus(ship: ShipState, group: GunGroupId, bearing: number)
 export function defaultAim(state: GameState, ship: ShipState): AimState {
   let best: { d: number; b: number } | null = null;
   for (const o of state.ships) {
-    if (o.sunk || o.owner === ship.owner) continue;
+    if (o.sunk || o.owner === ship.owner || o.depth >= 3) continue;
     const d = Math.hypot(o.motion.x - ship.motion.x, o.motion.y - ship.motion.y);
     if (!best || d < best.d) best = { d, b: Math.atan2(o.motion.x - ship.motion.x, o.motion.y - ship.motion.y) };
   }
@@ -163,6 +163,7 @@ export function fireSalvo(state: GameState, shipId: string, group: GunGroupId): 
   const aim = ship.aim[group] ?? defaultAim(next, ship);
   ship.aim[group] = aim;
   const status = groupStatus(ship, group, aim.bearing)!;
+  if (ship.depth > 1) throw new RuleError('Das Deckgeschütz ist nur aufgetaucht einsatzbereit.');
   if (status.salvosLeft <= 0) throw new RuleError('Keine Salve mehr in diesem Zug (Nachladen).');
   if (ws.ammo <= 0) throw new RuleError('Keine Munition mehr.');
   if (status.barrelsReady === 0) throw new RuleError('Kein Geschütz kann in diese Richtung schwenken.');
@@ -170,7 +171,8 @@ export function fireSalvo(state: GameState, shipId: string, group: GunGroupId): 
   const wind = windVector(next.weather);
   const k = dragConstant(gun);
   const sigma = dispersionSigma(next, ship, gun);
-  const targets = next.ships.filter((s) => !s.sunk && s.id !== ship.id);
+  // Getauchte U-Boote sind für Granaten nicht erreichbar
+  const targets = next.ships.filter((s) => !s.sunk && s.id !== ship.id && s.depth < 3);
   const shells: ShellResult[] = [];
   const sunk: string[] = [];
 

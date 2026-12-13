@@ -11,6 +11,8 @@ import { attachDecal, holeKey } from './decals';
 import { floodFraction, listDegrees, trimDegrees } from '../core/damage';
 import { windVector } from '../core/state';
 import { DEG } from '../core/units';
+import { canDetect, isSubmarine, sonarContact } from '../core/underwater';
+import { TorpedoLayer } from './torpedoes';
 
 interface Entry {
   view: ShipView;
@@ -28,6 +30,31 @@ interface Entry {
   /** Während einer Salve: bereits vorher sichtbare Spuren; neue erst beim Einschlag */
   holdKeys: Set<string> | null;
   revealCount: number;
+  /** U-Boote: dargestellte Tauchtiefe (weich nachgeführt), Umriss und Sehrohr unter Wasser */
+  depthShown: number;
+  ghost: THREE.Group | null;
+  /** Für den aktuellen Betrachter nicht geortet (getauchtes feindliches U-Boot) */
+  hidden: boolean;
+}
+
+/** Gestrichelter Rumpfumriss auf der Wasseroberfläche für getauchte U-Boote. */
+function buildGhost(length: number, beam: number, color: number): THREE.Group {
+  const pts: THREE.Vector3[] = [];
+  for (let i = 0; i <= 40; i++) {
+    const a = (i / 40) * Math.PI * 2;
+    pts.push(new THREE.Vector3(Math.sin(a) * beam * 0.9, 0, -Math.cos(a) * length / 2));
+  }
+  const geo = new THREE.BufferGeometry().setFromPoints(pts);
+  const line = new THREE.Line(geo, new THREE.LineDashedMaterial({ color, dashSize: 5, gapSize: 4, transparent: true, opacity: 0.9, depthWrite: false }));
+  line.computeLineDistances();
+  line.position.y = 1.1;
+  line.renderOrder = 6;
+  const scope = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 4.5, 6).translate(0, 2.25, 0), new THREE.MeshLambertMaterial({ color: 0x2a2d30 }));
+  scope.position.z = -length * 0.06;
+  scope.name = 'periscope';
+  const g = new THREE.Group();
+  g.add(line, scope);
+  return g;
 }
 
 const SMOKE_COLORS = [new THREE.Color(0x26241f), new THREE.Color(0x3a3733), new THREE.Color(0x4a4640)];
@@ -70,10 +97,12 @@ export class WorldView {
   private readonly smoke = new ParticleSystem(1400, false, 0.15);
   private readonly flames = new ParticleSystem(500, true, 0.05);
   private readonly tmpV = new THREE.Vector3();
+  readonly torpedoes: TorpedoLayer;
   private anim: { paths: Record<string, PathSample[]>; t: number; duration: number; resolve: () => void } | null = null;
   selected: string | null = null;
 
   constructor(private readonly engine: Engine) {
+    this.torpedoes = new TorpedoLayer(engine);
     engine.scene.add(this.impactGroup, this.aimLine.mesh, this.aimLineFar.mesh, this.crosshair, this.smoke.points, this.flames.points);
     this.aimLine.mesh.visible = false;
     this.aimLineFar.mesh.visible = false;
@@ -112,6 +141,48 @@ export class WorldView {
     };
     this.aimLine.setPoints(pts(0, range));
     this.aimLineFar.setPoints(range < maxRange ? pts(range, maxRange) : []);
+  }
+
+  private readonly fan: { solid: PathRibbon; dashed: PathRibbon }[] = [];
+
+  /** Torpedofächer: je Torpedo durchgezogen bis zum Laufweg einer Runde, gestrichelt bis zur Reichweite. */
+  setTorpedoFan(from: { x: number; y: number } | null, headings: number[], perRound: number, range: number, color = 0xffe08a): void {
+    const n = from ? headings.length : 0;
+    while (this.fan.length < n) {
+      const f = { solid: new PathRibbon(color, 0.85, false, 2.5), dashed: new PathRibbon(color, 0.4, true, 2) };
+      this.engine.scene.add(f.solid.mesh, f.dashed.mesh);
+      this.fan.push(f);
+    }
+    this.fan.forEach((f, i) => {
+      const h = headings[i];
+      if (!from || h === undefined || i >= n) {
+        f.solid.setPoints([]);
+        f.dashed.setPoints([]);
+        return;
+      }
+      const at = (r: number): { x: number; z: number } => ({ x: from.x + Math.sin(h) * r, z: -(from.y + Math.cos(h) * r) });
+      f.solid.setColor(color);
+      f.dashed.setColor(color);
+      f.solid.setPoints([at(0), at(perRound * 0.5), at(Math.min(perRound, range))]);
+      f.dashed.setPoints(perRound < range ? [at(perRound), at((perRound + range) / 2), at(range)] : []);
+    });
+  }
+
+  private readonly dcRings = new THREE.Group();
+
+  /** Wasserbomben-Wurfmuster mit Wirkradius. */
+  setDepthChargePattern(points: { x: number; y: number }[] | null, radius: number): void {
+    if (!this.dcRings.parent) this.engine.scene.add(this.dcRings);
+    const pts = points ?? [];
+    while (this.dcRings.children.length > pts.length) this.dcRings.remove(this.dcRings.children[this.dcRings.children.length - 1]!);
+    while (this.dcRings.children.length < pts.length) {
+      this.dcRings.add(new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.7, depthWrite: false })));
+    }
+    pts.forEach((p, i) => {
+      const m = this.dcRings.children[i]!;
+      m.position.set(p.x, 1.2, -p.y);
+      m.scale.set(radius, 1, radius);
+    });
   }
 
   setCrosshair(p: { x: number; y: number } | null): void {
@@ -210,7 +281,7 @@ export class WorldView {
         const owner = state.players.find((p) => p.id === ship.owner);
         const nation = NATIONS[owner?.nation ?? 'rn'];
         const view = new ShipView(SHIP_CLASSES[ship.classId], nation, owner?.color ?? 0xffffff, this.engine);
-        e = { view, ship, display: { ...ship.motion }, sinking: ship.sunk ? 999 : null, wrecked: new Set(), emitSmoke: 0, emitFlame: 0, decals: new Map(), holdKeys: null, revealCount: 0 };
+        e = { view, ship, display: { ...ship.motion }, sinking: ship.sunk ? 999 : null, wrecked: new Set(), emitSmoke: 0, emitFlame: 0, decals: new Map(), holdKeys: null, revealCount: 0, depthShown: ship.depth, ghost: null, hidden: false };
         this.entries.set(ship.id, e);
       }
       e.ship = ship;
@@ -230,6 +301,7 @@ export class WorldView {
     }
     for (const [id, e] of this.entries) {
       if (!seen.has(id)) {
+        if (e.ghost) this.engine.scene.remove(e.ghost);
         e.view.dispose();
         this.entries.delete(id);
         this.engine.markers.remove(id);
@@ -239,6 +311,11 @@ export class WorldView {
 
   get animating(): boolean {
     return this.anim !== null;
+  }
+
+  /** Spielzeit (s) der laufenden Bewegungsanimation, sonst null. */
+  get animGameTime(): number | null {
+    return this.anim ? Math.min(1, this.anim.t / this.anim.duration) * 60 : null;
   }
 
   /** Spielt die Bewegung ab: `duration` Sekunden Echtzeit für eine Runde. */
@@ -310,7 +387,7 @@ export class WorldView {
     ray.setFromCamera(ndc, this.engine.rig.camera);
     let best: { id: string; d: number } | null = null;
     for (const [id, e] of this.entries) {
-      if (e.ship.sunk) continue;
+      if (e.ship.sunk || e.hidden) continue;
       const hits = ray.intersectObject(e.view.model.body, true);
       const h = hits[0];
       if (h && (!best || h.distance < best.d)) best = { id, d: h.distance };
@@ -323,7 +400,7 @@ export class WorldView {
       const pxScale = (Math.tan((this.engine.rig.camera.fov * Math.PI) / 360) * 2) / (window.innerHeight || 1);
       const tol = this.engine.rig.camera.position.distanceTo(hit) * pxScale * 28;
       for (const [id, e] of this.entries) {
-        if (e.ship.sunk) continue;
+        if (e.ship.sunk || e.hidden) continue;
         const d = Math.hypot(e.display.x - water.x, e.display.y - water.y);
         if (d < Math.max(tol, SHIP_CLASSES[e.ship.classId].length * 0.6) && (!best || d < best.d)) best = { id, d };
       }
@@ -347,6 +424,16 @@ export class WorldView {
     for (const [id, e] of this.entries) {
       const v = e.view;
       const spec = v.spec;
+      e.hidden = viewer !== null && !e.ship.sunk && !canDetect(state, viewer, e.ship);
+      if (e.hidden) {
+        v.model.root.visible = false;
+        v.wake.mesh.visible = false;
+        if (e.ghost) e.ghost.visible = false;
+        this.engine.markers.remove(id);
+        continue;
+      }
+      v.wake.mesh.visible = true;
+      if (isSubmarine(e.ship)) this.updateSubmarine(e, dt, state, viewer);
       if (e.sinking !== null) {
         e.sinking += dt;
         const t = e.sinking;
@@ -377,7 +464,7 @@ export class WorldView {
         const k = Math.min(1, dt * 0.8);
         v.listAngle += (-listDegrees(e.ship) * DEG - v.listAngle) * k;
         v.trimAngle += (-trimDegrees(e.ship) * DEG - v.trimAngle) * k;
-        v.sink += (Math.min(1, floodFraction(e.ship)) * spec.freeboard * 0.55 - v.sink) * k;
+        v.sink += (Math.min(1, floodFraction(e.ship)) * spec.freeboard * 0.55 + e.depthShown - v.sink) * Math.max(k, Math.min(1, dt * 3));
       }
       if (!e.ship.sunk && e.ship.damage.fires.length > 0) this.emitFires(e, dt, state);
       v.update(e.display, dt, time);
@@ -385,7 +472,8 @@ export class WorldView {
       if (!e.ship.sunk) {
         const owner = state.players.find((p) => p.id === e.ship.owner);
         const own = viewer === null || e.ship.owner === viewer;
-        this.engine.markers.set(id, owner?.color ?? 0xffffff, 'ship', v.position, e.display.heading, id === this.selected ? 1.3 : own ? 1 : 0.9);
+        const shape = e.depthShown > 2 ? 'sub' : 'ship';
+        this.engine.markers.set(id, owner?.color ?? 0xffffff, shape, v.position, e.display.heading, id === this.selected ? 1.3 : own ? 1 : 0.9, e.depthShown > 2 ? 0.75 : 1);
       }
     }
     const scale = this.engine.canvas.height / (2 * Math.tan((this.engine.rig.camera.fov * Math.PI) / 360));
@@ -394,6 +482,11 @@ export class WorldView {
     for (const p of this.previews.values()) {
       p.solid.update(this.engine.rig.camera);
       p.dashed.update(this.engine.rig.camera);
+    }
+    this.torpedoes.update(dt, state, viewer);
+    for (const f of this.fan) {
+      f.solid.update(this.engine.rig.camera);
+      f.dashed.update(this.engine.rig.camera);
     }
     this.aimLine.update(this.engine.rig.camera);
     this.aimLineFar.update(this.engine.rig.camera);
@@ -408,6 +501,32 @@ export class WorldView {
       const r = Math.max(15, cam.position.distanceTo(this.crosshair.position) * pxScale * 14);
       this.crosshair.scale.set(r, 1, r);
     }
+  }
+
+  /** Tiefe weich nachführen; getaucht: Umriss auf dem Wasser, auf Sehrohrtiefe das Sehrohr. */
+  private updateSubmarine(e: Entry, dt: number, state: GameState, viewer: PlayerId | null): void {
+    const target = e.ship.sunk ? e.depthShown : e.ship.depth;
+    const rate = this.anim ? 0.5 : 2.5;
+    e.depthShown += (target - e.depthShown) * Math.min(1, dt * rate);
+    const submerged = e.depthShown > 2 && !e.ship.sunk;
+    if (submerged && !e.ghost) {
+      const owner = state.players.find((p) => p.id === e.ship.owner);
+      e.ghost = buildGhost(e.view.spec.length, e.view.spec.beam, owner?.color ?? 0xffffff);
+      this.engine.scene.add(e.ghost);
+    }
+    if (!e.ghost) return;
+    e.ghost.visible = submerged;
+    if (!submerged) return;
+    toWorld(e.display.x, e.display.y, e.ghost.position);
+    e.ghost.rotation.y = -e.display.heading;
+    const line = e.ghost.children[0] as THREE.Line;
+    const mat = line.material as THREE.LineDashedMaterial;
+    // Sonarkontakt: pulsierend in Sonarfarbe
+    const contact = viewer !== null && sonarContact(state, viewer, e.ship);
+    mat.color.setHex(contact ? 0x7fd8ff : (state.players.find((p) => p.id === e.ship.owner)?.color ?? 0xffffff));
+    mat.opacity = contact ? 0.5 + 0.4 * Math.sin(this.engine.time * 4) : Math.max(0.35, 0.9 - e.depthShown / 90);
+    const scope = e.ghost.getObjectByName('periscope');
+    if (scope) scope.visible = e.depthShown <= 14;
   }
 
   /** Rauch und Flammen der Brände eines Schiffs. */
@@ -453,6 +572,15 @@ export class WorldView {
 
   dispose(): void {
     this.finishAnimation();
+    this.torpedoes.dispose();
+    this.setTorpedoFan(null, [], 0, 0);
+    for (const f of this.fan) {
+      this.engine.scene.remove(f.solid.mesh, f.dashed.mesh);
+      f.solid.dispose();
+      f.dashed.dispose();
+    }
+    this.engine.scene.remove(this.dcRings);
+    for (const e of this.entries.values()) if (e.ghost) this.engine.scene.remove(e.ghost);
     this.engine.scene.remove(this.smoke.points, this.flames.points);
     this.smoke.dispose();
     this.flames.dispose();

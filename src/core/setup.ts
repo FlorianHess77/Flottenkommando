@@ -26,7 +26,7 @@ export interface GameSetup {
 export const FLEET_BUDGET = 1000;
 
 /** Standardflotte (bis zum Flottenbau in Meilenstein 8). */
-export const DEFAULT_FLEET: ShipClassId[] = ['battleship', 'heavyCruiser', 'destroyer', 'destroyer'];
+export const DEFAULT_FLEET: ShipClassId[] = ['battleship', 'heavyCruiser', 'destroyer', 'submarine'];
 
 export function fleetCost(fleet: readonly ShipClassId[]): number {
   return fleet.reduce((sum, id) => sum + SHIP_CLASSES[id].points, 0);
@@ -76,6 +76,8 @@ export function createGame(setup: GameSetup): GameState {
     log: [],
     weather: { windFrom: 0, windSpeed: 0, seaState: 2 },
     impacts: [],
+    torpedoes: [],
+    lastRoundEvents: [],
     winner: null,
     nextId: 1,
   };
@@ -124,6 +126,9 @@ export function createGame(setup: GameSetup): GameState {
         destroyedMounts: [],
         fireControlPenalty: 1,
         damage: emptyDamage(),
+        depth: 0,
+        torpedoAim: null,
+        dcDepth: 30,
       };
       state.ships.push(ship);
     });

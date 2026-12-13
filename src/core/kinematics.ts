@@ -36,9 +36,14 @@ const TELEGRAPH_FACTOR: Readonly<Record<Telegraph, number>> = {
  */
 export type HelmOrder = { mode: 'rudder'; rudder: number } | { mode: 'course'; course: number };
 
+/** Tauchbefehl für U-Boote. */
+export type DiveOrder = 'surface' | 'periscope' | 'deep';
+
 export interface MotionOrders {
   telegraph: Telegraph;
   helm: HelmOrder;
+  /** nur U-Boote */
+  dive?: DiveOrder;
 }
 
 export interface MotionState {

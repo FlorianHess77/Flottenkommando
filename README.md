@@ -3,9 +3,10 @@
 Rundenbasiertes 3D-Seekriegsspiel im Zweiten Weltkrieg, als installierbare Web-App (PWA)
 für **Android** (Chrome). Auf dem iPhone über Safari läuft sie ebenfalls. 2–4 Spieler spielen jeder gegen jeden an einem Gerät (Hot-Seat).
 
-> **Stand: Meilenstein 4 von 8.** Hot-Seat-Partien für 2–4 Spieler mit Bewegungsplanung,
-> Artillerie mit echter Ballistik und Panzerdurchschlag sowie einem Schadensmodell mit
-> Bränden, Wassereinbruch, Schlagseite, Schadenskontrolle und sichtbarem Sinken.
+> **Stand: Meilenstein 5 von 8.** Hot-Seat-Partien für 2–4 Spieler mit Bewegungsplanung,
+> Artillerie mit echter Ballistik und Panzerdurchschlag, einem Schadensmodell mit
+> Bränden, Wassereinbruch, Schlagseite, Schadenskontrolle und sichtbarem Sinken sowie
+> Torpedos, die über mehrere Runden laufen, tauchenden U-Booten, Sonar und Wasserbomben.
 
 ## Spielen
 
@@ -54,10 +55,29 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    Granaten (überspringbar). Jede Gruppe hat pro Zug eine begrenzte Zahl Salven. Die eigenen
    Einschläge bleiben als Markierungen stehen (orange = Treffer, weiß = Fehlschuss), so dass man sich
    wie bei echtem Einschießen herantasten kann. Sie erscheinen erst, wenn die Granate einschlägt. Dann **Zug beenden ✓**.
+
+   **Torpedos** (Zerstörer, Kreuzer, U-Boote): rechts „Torpedos“ wählen, dann **Richtung**,
+   **Fächer** (Winkel zwischen äußerem und innerem Torpedo) und **Anzahl** (− / +) einstellen.
+   Der gelbe Fächer zeigt durchgezogen, wie weit die Torpedos in einer Runde kommen, gestrichelt
+   die volle Reichweite. Rot heißt: kein Rohr schwenkt dorthin. Antippen eines Gegners richtet den
+   Fächer aus, mit Zielhilfe sogar mit Vorhalt für Kurs und Fahrt des Gegners. **LOS!** setzt die
+   Torpedos ins Wasser. Sie laufen erst im Rundenende, und zwar über mehrere Runden, bis sie
+   treffen oder ihre Reichweite erschöpft ist. Eigene Torpedos zeigen ihren nächsten Laufweg
+   gestrichelt in der Spielerfarbe. Ein Torpedosatz pro Zug.
+
+   **Wasserbomben** (Zerstörer): „Wasserbomben“ wählen, **Zündtiefe** 15 / 30 / 60 m einstellen
+   und **WERFEN!**. Vier Bomben fallen ums Heck, die Ringe zeigen den Wirkradius. Nach der Sinkzeit
+   detonieren sie. Ein Wurf pro Zug.
 6. Haben alle Spieler gezogen, wird das **Rundenende** aufgelöst: Brände wüten, Wasser dringt
    durch Lecks ein, die Schadenskontrolle löscht, dichtet ab, pumpt, flutet gegen und repariert
-   (ab Meilenstein 5 laufen hier auch Torpedos weiter). Dann beginnt die nächste Runde. Schiffe,
-   die dabei sinken, sieht man nach der Übergabe untergehen.
+   und alle Torpedos laufen eine Minute weiter. Dann beginnt die nächste Runde. Nach der
+   Übergabe sieht jeder Spieler die Torpedoläufe des Rundenendes als kurze Wiedergabe mit den
+   Treffern, und Schiffe, die dabei sinken, gehen unter.
+   **U-Boote** haben in der Bewegungsplanung die Leiste **Tauchen**: Auftauchen,
+   Sehrohrtiefe (12 m) oder Tief (45 m). Getaucht fahren sie höchstens 7,5 kn, sind für Granaten
+   unerreichbar und für den Gegner unsichtbar. Ausnahmen: Sonar eines Zerstörers (1,5 km) und auf
+   Sehrohrtiefe die Sicht aus nächster Nähe (1,2 km). Geortete U-Boote erscheinen als pulsierender
+   hellblauer Umriss. Torpedos schießen U-Boote nur bis Sehrohrtiefe, das Deckgeschütz nur aufgetaucht.
 7. **Schäden:** Im Infopanel zeigt die Zeile „Schäden“ Symbole: 🔥 Brände, 💧 Wasser im Schiff,
    ↘/↙ Schlagseite, ⚙ Maschinenleistung, „Ruder!“ (blockiert), ✕ zerstörte Lafetten. **🔧** öffnet
    den Schadensbericht mit Seitenriss und Draufsicht des Schiffs: Wasser in den Abteilungen,
@@ -115,6 +135,8 @@ src/
     setup.ts       Neue Partie, Startaufstellung
     turn.ts        Zugablauf, Bewegung ausführen, Rundenende, Sieg
     collision.ts   Kollisionen (Kapsel-Modell) und Kollisionsschaden
+    damage.ts      Schadensmodell: Treffer, Brände, Lecks, Schlagseite, Schadenskontrolle
+    underwater.ts  Torpedos, U-Boote (Tauchen), Ortung (Sonar), Wasserbomben
     serialize.ts   Speichern/Laden mit Prüfung
     rng.ts         Seed-Zufallsgenerator (Zustand = eine Zahl, im Spielstand speicherbar)
     units.ts       Einheiten, Kartengröße, Rundenlänge
@@ -166,7 +188,7 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 - Start: Jeder Spieler beginnt am Kartenrand (Spieler 1 im Süden, die anderen gleichmäßig
   verteilt) in Dwarslinie mit 750 m Abstand, alle mit halber Fahrt Richtung Kartenmitte.
 - Standardflotte bis zum Flottenbau (Meilenstein 8): Schlachtschiff, Schwerer Kreuzer,
-  2 Zerstörer.
+  Zerstörer, U-Boot (seit Meilenstein 5, damit sich U-Boote testen lassen).
 - Der Übergabebildschirm ist undurchsichtig. Nach einem Neustart der App erscheint immer zuerst
   die Übergabe, damit niemand fremde Planungen sieht.
 - Die Android-Zurück-Taste öffnet das Pausenmenü, statt die App zu schließen.
@@ -244,6 +266,31 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   geänderte Klassen erscheinen dort also automatisch richtig.
 - Spielstände aus Meilenstein 2/3 werden beim Laden automatisch übernommen (ohne Schäden).
 
+**Torpedos, U-Boote, Wasserbomben (Meilenstein 5)**
+- Zeitmodell: Schiffe fahren in ihrem Zug eine Minute, Torpedos laufen ihre Minute in der
+  Rundenende-Phase, wie bei den Bränden. In den Zügen der Spieler stehen Torpedos still. Fährt ein
+  Schiff in seinem Zug durch einen scharfen Torpedo, wird es getroffen (Explosion zum passenden
+  Zeitpunkt der Fahrtanimation).
+- Torpedos sind erst nach 150 m Laufstrecke scharf, damit das eigene Schiff sicher ist. Sie treffen
+  alle Schiffe, auch eigene (ohne Versenkungsgutschrift), und laufen unter U-Booten ab 5 m Tiefe
+  hindurch.
+- Ein Torpedotreffer reißt ein großes Leck in die getroffene Abteilung (Unterwassertreffer), kann
+  die Maschine (mittschiffs) oder das Ruder (achtern) beschädigen und mit 10 % ein Magazin zünden.
+  Er hinterlässt ein Loch an der Wasserlinie.
+- Rohre: Jede Torpedolafette hat Schwenkbereich und Rohrzahl aus der Schiffskonfiguration.
+  Feuern können nur die Rohre, die in die gewählte Richtung zeigen. Ein Fächer verteilt die
+  Torpedos gleichmäßig.
+- U-Boote tauchen mit 0,8 m/s (Tiefe ändert sich während der Bewegung). Ab 8 m Tiefe gibt es
+  keine Kollisionen mit Überwasserschiffen.
+- Wasserbomben wirken über die 3D-Entfernung zur Detonation: volle Wirkung im Wirkradius (25 m),
+  darüber linear abnehmend bis zum doppelten Radius. Die richtige Zündtiefe ist also entscheidend.
+  Treffer erzeugen Strukturschaden und Lecks.
+- Ortung: Getauchte U-Boote sind für den Gegner nicht sichtbar und nicht anwählbar. Sonar
+  funktioniert nur, wenn das ortende Schiff nicht selbst getaucht ist. Fremde Torpedos sieht man in
+  2,5 km Umkreis eigener Schiffe. Mit Meilenstein 6 (Nebel des Krieges) kommt die Sichtweite für
+  Überwasserschiffe hinzu.
+- Spielstände aus Meilenstein 4 werden beim Laden übernommen (ohne Torpedos, alle Schiffe aufgetaucht).
+
 **Nationen**
 - Alle vier Nationen haben **identische Schiffswerte**, damit das Spiel ausgeglichen bleibt. Sie
   unterscheiden sich in Anstrich und Schiffsnamen. Die Spielerfarbe erscheint als Band am
@@ -288,7 +335,7 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 2. ✅ Zugsystem mit Bewegungsplanung und -ausführung, 2–4 Spieler, Übergabebildschirm, Speichern
 3. ✅ Artillerie mit Ballistik, Zielsystem, Granatenkamera
 4. ✅ Schadensmodell, Brände, Wassereinbruch, Sinken, Siegbedingung
-5. ⬜ Torpedos, U-Boote, Sonar, Wasserbomben
+5. ✅ Torpedos, U-Boote, Sonar, Wasserbomben
 6. ⬜ Wetter, Wind, Sichtweite, Nebel des Krieges, Rauch
 7. ⬜ Flugzeugträger und Staffeln, Flak
 8. ⬜ Flottenbau, Menüs, Einstellungen, Tutorial, Sound, Feinschliff

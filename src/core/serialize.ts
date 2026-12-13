@@ -32,6 +32,17 @@ export function deserializeGame(json: string): GameState {
     for (const s of data.ships) if (isObj(s) && !('damage' in s)) s.damage = emptyDamage();
     data.version = 4;
   }
+  if (data.version === 4) {
+    for (const s of Array.isArray(data.ships) ? data.ships : []) {
+      if (!isObj(s)) continue;
+      s.depth ??= 0;
+      s.torpedoAim ??= null;
+      s.dcDepth ??= 30;
+    }
+    data.torpedoes ??= [];
+    data.lastRoundEvents ??= [];
+    data.version = 5;
+  }
   if (data.version !== STATE_VERSION) throw new SaveFormatError(`Spielstand-Version ${String(data.version)} wird nicht unterstützt.`);
   if (!num(data.round) || !num(data.current) || !isObj(data.rng) || !num((data.rng as Record<string, unknown>).s)) {
     throw new SaveFormatError('Spielstand unvollständig (Runde/Zufallsgenerator).');
@@ -45,12 +56,19 @@ export function deserializeGame(json: string): GameState {
   }
   if (!Array.isArray(data.ships)) throw new SaveFormatError('Schiffsliste fehlt.');
   if (!isObj(data.weather) || !Array.isArray(data.impacts)) throw new SaveFormatError('Wetter/Einschläge fehlen.');
+  if (!Array.isArray(data.torpedoes) || !Array.isArray(data.lastRoundEvents)) throw new SaveFormatError('Torpedoliste fehlt.');
+  for (const t of data.torpedoes) {
+    if (!isObj(t) || typeof t.id !== 'string' || !num(t.x) || !num(t.y) || !num(t.heading) || !num(t.speed) || !num(t.run) || !num(t.range)) {
+      throw new SaveFormatError('Ungültiger Torpedo.');
+    }
+  }
   for (const s of data.ships) {
     if (!isObj(s) || typeof s.id !== 'string' || !(String(s.classId) in SHIP_CLASSES) || !isObj(s.motion) || !isObj(s.weapons) || !isObj(s.aim)) {
       throw new SaveFormatError('Ungültiger Schiffseintrag.');
     }
     const m = s.motion;
     if (!num(m.x) || !num(m.y) || !num(m.heading) || !num(m.speed)) throw new SaveFormatError('Ungültige Schiffsposition.');
+    if (!num(s.depth)) throw new SaveFormatError('Ungültige Tauchtiefe.');
     const d = s.damage;
     // Trefferspuren kamen nachträglich hinzu: fehlende Liste ergänzen
     if (isObj(d) && !Array.isArray(d.holes)) d.holes = [];

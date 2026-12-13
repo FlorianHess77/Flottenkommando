@@ -8,7 +8,7 @@ import type { NationId } from './config/nations';
 import type { MotionOrders, MotionState } from './kinematics';
 import type { RngState } from './rng';
 
-export const STATE_VERSION = 4;
+export const STATE_VERSION = 5;
 
 export type PlayerId = number;
 
@@ -61,7 +61,40 @@ export interface ShipState {
   /** Zustand der Feuerleitung: 1 = intakt; größere Werte = mehr Streuung */
   fireControlPenalty: number;
   damage: DamageState;
+  /** Tauchtiefe in m (0 = aufgetaucht; nur U-Boote) */
+  depth: number;
+  /** Torpedo-Zielwerte (Richtung, Fächerwinkel, Anzahl) */
+  torpedoAim: TorpedoAim | null;
+  /** Eingestellte Wasserbombentiefe in m */
+  dcDepth: number;
 }
+
+export interface TorpedoAim {
+  bearing: number;
+  /** Fächer: Winkel zwischen äußeren Torpedos (Radiant) */
+  spread: number;
+  count: number;
+}
+
+/** Ein laufender Torpedo. Er bewegt sich nur in der Rundenende-Phase. */
+export interface TorpedoState {
+  id: string;
+  owner: PlayerId;
+  shooter: string;
+  x: number;
+  y: number;
+  heading: number;
+  /** m/s */
+  speed: number;
+  /** bereits zurückgelegte Strecke (m) */
+  run: number;
+  range: number;
+  damage: number;
+}
+
+/** Ereignisse der letzten Rundenende-Phase (für die Wiedergabe nach der Übergabe). */
+export type RoundEvent =
+  | { kind: 'torpedoRun'; id: string; owner: PlayerId; fromX: number; fromY: number; toX: number; toY: number; heading: number; hit: string | null };
 
 /** Abteilungen für Wassereinbruch: Bug/Mitte/Heck × Backbord/Steuerbord. */
 export type Compartment = 'bowP' | 'bowS' | 'midP' | 'midS' | 'sternP' | 'sternS';
@@ -168,6 +201,9 @@ export interface GameState {
   log: LogEntry[];
   weather: WeatherState;
   impacts: ImpactMarker[];
+  torpedoes: TorpedoState[];
+  /** Ereignisse des letzten Rundenendes */
+  lastRoundEvents: RoundEvent[];
   /** Gewinner (Spieler-ID) oder null bei Unentschieden; nur in Phase gameOver gesetzt */
   winner: PlayerId | null;
   /** Fortlaufender Zähler für eindeutige IDs */

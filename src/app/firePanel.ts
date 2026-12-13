@@ -7,7 +7,14 @@ import {
 } from '../core/ballistics';
 import { RuleError } from '../core/turn';
 import { windVector, type AimState, type GameState, type GunGroupId, type ShipState } from '../core/state';
-import { DEG, wrapAngle } from '../core/units';
+import { DEG, knotsToMs, wrapAngle } from '../core/units';
+import {
+  DC_DEPTHS, defaultTorpedoAim, depthChargeSpec, dropDepthCharges, fanHeadings, fireTorpedoes, setTorpedoAim,
+  torpedoSpec, torpedoStatus,
+} from '../core/underwater';
+import type { TorpedoAim } from '../core/state';
+import { toWorld } from '../render/shipView';
+import * as THREE from 'three';
 import type { Engine } from '../render/engine';
 import type { WorldView } from '../render/world';
 import type { Effects } from '../render/effects';
@@ -58,6 +65,10 @@ function cachedMaxRange(g: GunSpec): number {
 /** Feuerphase: Zielen und Schießen mit allen Geschützgruppen. */
 export class FirePanel {
   private group: GunGroupId = 'main';
+  /** Torpedos bzw. Wasserbomben statt Geschützen */
+  private special: 'torpedo' | 'depthCharge' | null = null;
+  private dcDepth = 30;
+  private dcTimers: number[] = [];
   private target: string | null = null;
   private salvo: SalvoAnimation | null = null;
   private readonly valueEls = { bearing: el('span'), elevation: el('span'), range: el('div', { class: 'rudder-value', style: 'min-width:120px' }) };
@@ -76,6 +87,23 @@ export class FirePanel {
   private ensureGroup(): void {
     const ship = this.ship();
     if (!ship) return;
+    if (this.special === 'torpedo' && !torpedoSpec(ship)) this.special = null;
+    if (this.special === 'depthCharge' && !depthChargeSpec(ship)) this.special = null;
+    // Getauchtes U-Boot oder Schiff ohne Geschütze: gleich Torpedos
+    if (!this.special && (ship.depth > 1 || !GUN_GROUPS.some((g) => gunSpec(ship, g))) && torpedoSpec(ship)) this.special = 'torpedo';
+    if (this.special === 'torpedo') {
+      if (!ship.torpedoAim) {
+        const st = this.d.getState();
+        const gunAim = GUN_GROUPS.map((g) => ship.aim[g]).find((a) => a);
+        const bearing = gunAim?.bearing ?? (ship.depth > 1 ? ship.motion.heading : defaultAim(st, ship).bearing);
+        this.d.commit(setTorpedoAim(st, ship.id, defaultTorpedoAim(ship, bearing)), false);
+      }
+      return;
+    }
+    if (this.special === 'depthCharge') {
+      this.dcDepth = ship.dcDepth;
+      return;
+    }
     if (!gunSpec(ship, this.group)) this.group = GUN_GROUPS.find((g) => gunSpec(ship, g)) ?? 'main';
     if (gunSpec(ship, this.group) && !ship.aim[this.group]) {
       const st = this.d.getState();
@@ -113,22 +141,23 @@ export class FirePanel {
     if (this.salvo) return;
     this.d.action.replaceChildren(el('div', { class: 'col', style: 'align-items:flex-end' },
       button('Zug beenden ✓', () => this.d.endTurn(), 'small'),
-      button('FEUER!', () => this.fire(), 'danger big-action')));
+      button(this.special === 'depthCharge' ? 'WERFEN!' : this.special === 'torpedo' ? 'LOS!' : 'FEUER!', () => this.fire(), 'danger big-action')));
+    if (ship && this.special) {
+      this.d.world.setAimLine(null, 0, 0, 0);
+      this.d.world.setCrosshair(null);
+      if (this.special === 'torpedo') this.renderTorpedo(ship);
+      else this.renderDepthCharge(ship);
+      return;
+    }
+    this.d.world.setTorpedoFan(null, [], 0, 0);
+    this.d.world.setDepthChargePattern(null, 0);
     if (!ship || !gunSpec(ship, this.group)) {
       this.d.right.replaceChildren(el('div', { class: 'panel', text: ship ? 'Keine Geschütze' : 'Kein Schiff gewählt' }));
       this.d.bottom.replaceChildren();
       return;
     }
     const aim = this.aim()!;
-    const groups = GUN_GROUPS.filter((g) => gunSpec(ship, g)).map((g) => {
-      const st = groupStatus(ship, g, (ship.aim[g] ?? aim).bearing)!;
-      const gun = gunSpec(ship, g)!;
-      const b = button('', () => { this.group = g; this.ensureGroup(); this.render(); }, `small ${g === this.group ? 'active' : ''}`);
-      b.style.cssText = 'display:flex;flex-direction:column;align-items:flex-start;line-height:1.15;padding:4px 10px;min-width:150px';
-      b.append(el('span', { text: `${GROUP_LABEL[g]} ${gun.caliber} mm` }),
-        el('span', { style: 'font-size:11px;font-weight:500;opacity:.85', text: `Salven ${st.salvosLeft}/${gun.salvosPerRound} · ${st.ammo} Schuss` }));
-      return b;
-    });
+    const groups = this.weaponButtons(ship);
     const st = groupStatus(ship, this.group, aim.bearing)!;
     const bearing = st.mounts.filter((m) => m.canBear && !m.destroyed).length;
     const w = this.d.getState().weather;
@@ -160,10 +189,181 @@ export class FirePanel {
     this.refreshValues();
   }
 
+  /** Auswahlknöpfe aller Waffen des Schiffs (Geschützgruppen, Torpedos, Wasserbomben). */
+  private weaponButtons(ship: ShipState): HTMLElement[] {
+    const mk = (title: string, sub: string, active: boolean, onClick: () => void): HTMLElement => {
+      const b = button('', onClick, `small ${active ? 'active' : ''}`);
+      b.style.cssText = 'display:flex;flex-direction:column;align-items:flex-start;line-height:1.15;padding:4px 10px;min-width:150px';
+      b.append(el('span', { text: title }), el('span', { style: 'font-size:11px;font-weight:500;opacity:.85', text: sub }));
+      return b;
+    };
+    const out = GUN_GROUPS.filter((g) => gunSpec(ship, g)).map((g) => {
+      const gun = gunSpec(ship, g)!;
+      const a = ship.aim[g];
+      const st = groupStatus(ship, g, a?.bearing ?? ship.motion.heading)!;
+      return mk(`${GROUP_LABEL[g]} ${gun.caliber} mm`, ship.depth > 1 ? 'nur aufgetaucht' : `Salven ${st.salvosLeft}/${gun.salvosPerRound} · ${st.ammo} Schuss`,
+        !this.special && g === this.group, () => { this.special = null; this.group = g; this.ensureGroup(); this.render(); });
+    });
+    const tp = torpedoSpec(ship);
+    if (tp && ship.weapons.torpedo) {
+      const ws = ship.weapons.torpedo;
+      out.push(mk('Torpedos', `${ws.salvosFired > 0 ? 'abgefeuert' : 'bereit'} · ${ws.ammo} übrig`, this.special === 'torpedo',
+        () => { this.special = 'torpedo'; this.ensureGroup(); this.render(); }));
+    }
+    const dc = depthChargeSpec(ship);
+    if (dc && ship.weapons.depthCharge) {
+      const ws = ship.weapons.depthCharge;
+      out.push(mk('Wasserbomben', `${ws.salvosFired > 0 ? 'geworfen' : 'bereit'} · ${ws.ammo} übrig`, this.special === 'depthCharge',
+        () => { this.special = 'depthCharge'; this.ensureGroup(); this.render(); }));
+    }
+    return out;
+  }
+
+  // ---- Torpedos ----------------------------------------------------------------
+
+  private readonly torpEls = { bearing: el('span'), spread: el('span'), count: el('span'), status: el('div', { class: 'sub', style: 'font-size:12px;color:var(--muted);max-width:220px' }) };
+
+  private changeTorpedo(patch: Partial<TorpedoAim>): void {
+    const ship = this.ship();
+    if (!ship || this.salvo) return;
+    const aim = ship.torpedoAim ?? defaultTorpedoAim(ship, ship.motion.heading);
+    try {
+      this.d.commit(setTorpedoAim(this.d.getState(), ship.id, { ...aim, ...patch }), false);
+    } catch (e) {
+      if (e instanceof RuleError) this.d.toast(e.message); else throw e;
+    }
+    this.refreshTorpedo();
+  }
+
+  private renderTorpedo(ship: ShipState): void {
+    const spec = torpedoSpec(ship)!;
+    this.d.right.replaceChildren(el('div', { class: 'panel col', style: 'gap:4px' },
+      ...this.weaponButtons(ship),
+      el('div', { class: 'sub', style: 'font-size:12px;color:var(--muted)', text: `${spec.speedKn} kn · ${(spec.range / 1000).toFixed(1)} km · ${(knotsToMs(spec.speedKn) * 60 / 1000).toFixed(2)} km/Rd.` }),
+      this.torpEls.status));
+    const t = (): TorpedoAim => this.ship()?.torpedoAim ?? defaultTorpedoAim(ship, ship.motion.heading);
+    this.d.bottom.replaceChildren(el('div', { class: 'panel rudder-panel', style: 'gap:4px;flex-wrap:wrap;justify-content:center' },
+      el('span', { class: 'label', text: 'Richtung' }),
+      repeatButton('«', () => this.changeTorpedo({ bearing: t().bearing - 5 * DEG })),
+      repeatButton('‹', () => this.changeTorpedo({ bearing: t().bearing - 0.5 * DEG })),
+      el('div', { class: 'rudder-value', style: 'min-width:54px' }, this.torpEls.bearing),
+      repeatButton('›', () => this.changeTorpedo({ bearing: t().bearing + 0.5 * DEG })),
+      repeatButton('»', () => this.changeTorpedo({ bearing: t().bearing + 5 * DEG })),
+      el('span', { class: 'label', style: 'margin-left:4px', text: 'Fächer' }),
+      repeatButton('‹', () => this.changeTorpedo({ spread: Math.max(0, t().spread - 1 * DEG) })),
+      el('div', { class: 'rudder-value', style: 'min-width:30px' }, this.torpEls.spread),
+      repeatButton('›', () => this.changeTorpedo({ spread: t().spread + 1 * DEG })),
+      repeatButton('−', () => this.changeTorpedo({ count: Math.max(1, t().count - 1) })),
+      el('div', { class: 'rudder-value', style: 'min-width:30px' }, this.torpEls.count),
+      repeatButton('+', () => this.changeTorpedo({ count: Math.min(8, t().count + 1) }))));
+    this.refreshTorpedo();
+  }
+
+  private refreshTorpedo(): void {
+    const ship = this.ship();
+    if (!ship || this.special !== 'torpedo') return;
+    const spec = torpedoSpec(ship);
+    const aim = ship.torpedoAim;
+    if (!spec || !aim) return;
+    const st = torpedoStatus(ship, aim.bearing)!;
+    const count = Math.max(1, Math.min(aim.count, Math.max(1, st.tubesReady), Math.max(1, st.ammo)));
+    this.torpEls.bearing.textContent = `${bearingText(aim.bearing)}°`;
+    this.torpEls.spread.textContent = `${Math.round(aim.spread / DEG)}°`;
+    this.torpEls.count.textContent = `${count}×`;
+    this.torpEls.status.textContent = ws0(ship) ? 'Abgefeuert – laufen im Rundenende.' : st.blocked ?? `${st.tubesReady}/${st.tubesTotal} Rohre schwenkbar`;
+    this.torpEls.status.style.color = st.blocked ? 'var(--danger)' : 'var(--muted)';
+    const ws = ship.weapons.torpedo!;
+    const remaining = spec.range;
+    this.d.world.setTorpedoFan(ws.salvosFired > 0 ? null : { x: ship.motion.x, y: ship.motion.y }, fanHeadings(aim, count),
+      knotsToMs(spec.speedKn) * 60, remaining, st.blocked ? 0xff6b5a : 0xffe08a);
+  }
+
+  /** Vorhalt: Kurs, auf dem ein Torpedo das Ziel bei gleichbleibender Fahrt trifft. */
+  private interceptBearing(ship: ShipState, tgt: ShipState): number {
+    const spec = torpedoSpec(ship)!;
+    const v = knotsToMs(spec.speedKn);
+    const px = tgt.motion.x - ship.motion.x, py = tgt.motion.y - ship.motion.y;
+    const vx = Math.sin(tgt.motion.heading) * tgt.motion.speed, vy = Math.cos(tgt.motion.heading) * tgt.motion.speed;
+    const a = vx * vx + vy * vy - v * v, b = 2 * (px * vx + py * vy), c = px * px + py * py;
+    let t = -1;
+    if (Math.abs(a) < 1e-6) t = -c / b;
+    else {
+      const disc = b * b - 4 * a * c;
+      if (disc >= 0) {
+        const t1 = (-b - Math.sqrt(disc)) / (2 * a), t2 = (-b + Math.sqrt(disc)) / (2 * a);
+        t = Math.min(...[t1, t2].filter((x) => x > 0), Infinity);
+      }
+    }
+    if (!(t > 0 && Number.isFinite(t))) return Math.atan2(px, py);
+    return Math.atan2(px + vx * t, py + vy * t);
+  }
+
+  // ---- Wasserbomben -------------------------------------------------------------
+
+  private dcPattern(ship: ShipState): { x: number; y: number }[] {
+    const dc = depthChargeSpec(ship)!;
+    const spec = SHIP_CLASSES[ship.classId];
+    const s = Math.sin(ship.motion.heading), c = Math.cos(ship.motion.heading);
+    const at = (u: number, v: number): { x: number; y: number } => ({ x: ship.motion.x + u * s + v * c, y: ship.motion.y + u * c - v * s });
+    const stern = -spec.length / 2;
+    return [at(stern - 15, 0), at(stern - 60, 0), at(stern + 10, dc.throwRange), at(stern + 10, -dc.throwRange)];
+  }
+
+  private renderDepthCharge(ship: ShipState): void {
+    const dc = depthChargeSpec(ship)!;
+    const ws = ship.weapons.depthCharge!;
+    const sonar = SHIP_CLASSES[ship.classId].sonarRange;
+    this.d.right.replaceChildren(el('div', { class: 'panel col', style: 'gap:4px' },
+      ...this.weaponButtons(ship),
+      el('div', { class: 'sub', style: 'font-size:12px;color:var(--muted)', text: `4 Bomben · ±${dc.throwRange} m · Radius ${dc.lethalRadius} m` }),
+      sonar > 0 ? el('div', { class: 'sub', style: 'font-size:12px;color:var(--muted)', text: `Sonar ${(sonar / 1000).toFixed(1)} km` }) : null));
+    this.d.bottom.replaceChildren(el('div', { class: 'panel rudder-panel', style: 'gap:6px;flex-wrap:wrap;justify-content:center' },
+      el('span', { class: 'label', text: 'Zündtiefe' }),
+      ...DC_DEPTHS.map((d) => button(`${d} m`, () => { this.dcDepth = d; this.render(); }, `small ${this.dcDepth === d ? 'active' : ''}`)),
+      el('span', { class: 'sub', style: 'font-size:12px;color:var(--muted);margin-left:6px', text: 'Sehrohrtiefe ≈ 12 m · tief ≈ 45 m' })));
+    this.d.world.setDepthChargePattern(ws.salvosFired > 0 ? null : this.dcPattern(ship), dc.lethalRadius);
+  }
+
+  private dropCharges(ship: ShipState): void {
+    let result;
+    try {
+      result = dropDepthCharges(this.d.getState(), ship.id, this.dcDepth);
+    } catch (e) {
+      if (e instanceof RuleError) this.d.toast(e.message); else throw e;
+      return;
+    }
+    const pendingSink = new Set(result.sunk);
+    this.d.world.deferSinking(pendingSink);
+    this.d.commit(result.state, true);
+    this.d.world.setDepthChargePattern(null, 0);
+    const v = new THREE.Vector3();
+    result.blasts.forEach((b, i) => {
+      // Wurf, dann Detonation nach der Sinkzeit (zeitlich gerafft)
+      this.dcTimers.push(window.setTimeout(() => this.d.effects.splash(toWorld(b.x, b.y, v).clone(), 40), i * 180));
+      const delay = 900 + Math.min(2600, b.delay * 140) + i * 220;
+      this.dcTimers.push(window.setTimeout(() => {
+        const p = toWorld(b.x, b.y, new THREE.Vector3());
+        this.d.effects.splash(p, 300);
+        if (b.hits.length > 0) {
+          this.d.effects.floatingText(p.clone().setY(40), 'Treffer! Öl und Trümmer', 'good');
+          for (const h of b.hits) if (pendingSink.delete(h.shipId)) this.d.world.releaseSinking(h.shipId);
+        }
+      }, delay));
+    });
+    const total = 900 + 2600 + result.blasts.length * 400;
+    this.dcTimers.push(window.setTimeout(() => {
+      this.d.world.releaseSinking();
+      const hits = result.blasts.reduce((a, b) => a + b.hits.length, 0);
+      if (hits === 0) this.d.toast('Wasserbomben detoniert – kein Kontakt');
+      if (this.d.getState().phase === 'gameOver') this.d.gameOver();
+    }, total));
+    this.render();
+  }
+
   private refreshValues(): void {
     const ship = this.ship();
     const aim = this.aim();
-    if (!ship || !aim) return;
+    if (!ship || !aim || this.special) return;
     const gun = gunSpec(ship, this.group)!;
     this.valueEls.bearing.textContent = `${bearingText(aim.bearing)}°`;
     this.valueEls.elevation.textContent = `${(aim.elevation / DEG).toFixed(2)}°`;
@@ -229,6 +429,12 @@ export class FirePanel {
     const tgt = this.d.getState().ships.find((s) => s.id === id);
     if (!ship || !tgt || this.salvo) return;
     this.target = id;
+    if (this.special === 'torpedo') {
+      const b = this.d.settings().aimAssist ? this.interceptBearing(ship, tgt) : Math.atan2(tgt.motion.x - ship.motion.x, tgt.motion.y - ship.motion.y);
+      this.changeTorpedo({ bearing: wrapAngle(b) });
+      return;
+    }
+    if (this.special) return;
     const bearing = wrapAngle(Math.atan2(tgt.motion.x - ship.motion.x, tgt.motion.y - ship.motion.y));
     this.changeAim({ bearing });
     if (this.d.settings().aimAssist) this.autoElevation();
@@ -239,15 +445,37 @@ export class FirePanel {
     const ship = this.ship();
     if (!ship || this.salvo) return;
     this.target = null;
+    if (this.special === 'torpedo') {
+      this.changeTorpedo({ bearing: wrapAngle(Math.atan2(p.x - ship.motion.x, p.y - ship.motion.y)) });
+      return;
+    }
+    if (this.special) return;
     this.changeAim({ bearing: wrapAngle(Math.atan2(p.x - ship.motion.x, p.y - ship.motion.y)) });
     this.render();
   }
 
   // ---- Feuern ------------------------------------------------------------------
 
+  private launchTorpedoes(ship: ShipState): void {
+    let r;
+    try {
+      r = fireTorpedoes(this.d.getState(), ship.id);
+    } catch (e) {
+      if (e instanceof RuleError) this.d.toast(e.message); else throw e;
+      return;
+    }
+    this.d.commit(r.state, true);
+    this.d.world.setTorpedoFan(null, [], 0, 0);
+    for (const t of r.launched) this.d.effects.splash(toWorld(t.x, t.y, new THREE.Vector3()), 60);
+    this.d.toast(`${r.launched.length} Torpedo${r.launched.length > 1 ? 's' : ''} im Wasser – sie laufen im Rundenende.`);
+    this.render();
+  }
+
   private fire(): void {
     const ship = this.ship();
     if (!ship || this.salvo) return;
+    if (this.special === 'torpedo') { this.launchTorpedoes(ship); return; }
+    if (this.special === 'depthCharge') { this.dropCharges(ship); return; }
     let result;
     try {
       result = fireSalvo(this.d.getState(), ship.id, this.group);
@@ -306,11 +534,15 @@ export class FirePanel {
     this.salvo?.update(dt);
     const ship = this.ship();
     const aim = this.aim();
-    if (ship && aim) this.d.world.aimTurrets(ship.id, this.group, aim.bearing, aim.elevation);
+    if (ship && aim && !this.special) this.d.world.aimTurrets(ship.id, this.group, aim.bearing, aim.elevation);
   }
 
   dispose(): void {
     this.salvo?.finish();
+    for (const t of this.dcTimers) window.clearTimeout(t);
+    this.d.world.releaseSinking();
+    this.d.world.setTorpedoFan(null, [], 0, 0);
+    this.d.world.setDepthChargePattern(null, 0);
     this.d.world.setAimLine(null, 0, 0, 0);
     this.d.world.setCrosshair(null);
     this.d.left.replaceChildren();
@@ -318,6 +550,10 @@ export class FirePanel {
     this.d.action.replaceChildren();
     this.d.bottom.replaceChildren();
   }
+}
+
+function ws0(ship: ShipState): boolean {
+  return (ship.weapons.torpedo?.salvosFired ?? 0) > 0;
 }
 
 function windArrow(windFrom: number): HTMLElement {

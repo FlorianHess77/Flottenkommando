@@ -475,7 +475,9 @@ input.text {
   left: calc(var(--safe-l) + var(--pad));
   right: calc(var(--safe-r) + var(--pad) + 170px);
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
 }
 .hud-bar > .panel {
   max-width: 100%;

@@ -30,7 +30,7 @@ export function segmentDistance(a: Capsule, b: Capsule): number {
   );
 }
 
-function pointSegDist(px: number, py: number, s: Capsule): number {
+export function pointSegDist(px: number, py: number, s: Capsule): number {
   const dx = s.bx - s.ax, dy = s.by - s.ay;
   const len2 = dx * dx + dy * dy;
   let t = len2 > 0 ? ((px - s.ax) * dx + (py - s.ay) * dy) / len2 : 0;
