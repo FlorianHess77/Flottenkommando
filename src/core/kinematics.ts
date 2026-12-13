@@ -44,6 +44,8 @@ export interface MotionOrders {
   helm: HelmOrder;
   /** nur U-Boote */
   dive?: DiveOrder;
+  /** Rauchschirm legen (nur Schiffe mit Rauchanlage) */
+  smoke?: boolean;
 }
 
 export interface MotionState {

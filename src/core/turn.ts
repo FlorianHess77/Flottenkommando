@@ -13,6 +13,9 @@ import {
 } from './state';
 import { ROUND_SECONDS, SIM_DT } from './units';
 import { RuleError } from './errors';
+import { advanceAircraft } from './air';
+import { SMOKE_RADIUS, advanceSmoke, updateContacts } from './visibility';
+import { evolveWeather } from './weather';
 import { advanceTorpedoes, checkTorpedoContacts, stepDepth, type TorpedoHitEvent } from './underwater';
 import { applyCollisionLeak, applyStructureDamage, motionLimits, resolveDamage, sinkShip } from './damage';
 
@@ -124,6 +127,18 @@ export function executeMovement(state: GameState): MoveResult {
       // Blockierte Schiffe bleiben stehen und verlieren ihre Fahrt
       s.motion = blocked.has(s.id) ? { ...s.motion, speed: 0 } : m;
       s.depth = stepDepth(s, SIM_DT);
+      // Rauchschirm: alle 6 s eine Wolke am Heck, solange Vorrat reicht
+      if (s.orders.smoke && s.smokeLeft > 0) {
+        s.smokeLeft = Math.max(0, s.smokeLeft - SIM_DT);
+        if (i % Math.round(6 / SIM_DT) === 0) {
+          const L = SHIP_CLASSES[s.classId].length / 2;
+          next.smoke.push({ id: `k${next.nextId++}`, owner: s.owner, x: s.motion.x - Math.sin(s.motion.heading) * L, y: s.motion.y - Math.cos(s.motion.heading) * L, radius: SMOKE_RADIUS, age: 0 });
+        }
+        if (s.smokeLeft <= 0) {
+          s.orders = { ...s.orders, smoke: false };
+          addLog(next, `${s.name}: Rauchvorrat erschöpft.`, player.id);
+        }
+      }
       if (i % every === 0 || i === steps || blocked.has(s.id)) paths[s.id]!.push({ ...s.motion, t });
     }
     if (next.torpedoes.length > 0) {
@@ -131,6 +146,13 @@ export function executeMovement(state: GameState): MoveResult {
     }
   }
 
+  // Staffeln an Deck fahren mit ihrem Träger
+  for (const q of next.squadrons) {
+    if (q.status !== 'deck') continue;
+    const c = next.ships.find((s) => s.id === q.carrier);
+    if (c) { q.x = c.motion.x; q.y = c.motion.y; q.heading = c.motion.heading; }
+  }
+  updateContacts(next);
   next.phase = 'fire';
   updateEliminations(next);
   if (checkGameOver(next)) next.phase = 'gameOver';
@@ -209,6 +231,7 @@ export function endTurn(state: GameState): { state: GameState; roundEnded: boole
     for (const w of Object.values(s.weapons)) if (w) w.salvosFired = 0;
   }
   next.impacts = next.impacts.filter((m) => m.round >= next.round - 1);
+  updateContacts(next);
   return { state: next, roundEnded };
 }
 
@@ -218,9 +241,14 @@ export function endTurn(state: GameState): { state: GameState; roundEnded: boole
  */
 export function resolveRoundEnd(state: GameState): void {
   const logStart = state.log.length;
-  // Torpedos laufen weiter (60 s), danach wirken Brände und Wassereinbruch
-  state.lastRoundEvents = advanceTorpedoes(state);
+  // Staffeln fliegen und greifen an, Torpedos laufen weiter (je 60 s),
+  // danach wirken Brände und Wassereinbruch; Rauch treibt ab, das Wetter ändert sich.
+  const flights = advanceAircraft(state);
+  const runs = advanceTorpedoes(state);
+  state.lastRoundEvents = [...flights, ...runs];
   resolveDamage(state);
+  advanceSmoke(state);
+  evolveWeather(state);
   // Einträge dieser Phase kennzeichnen (für den Schadensbericht beim Zugbeginn).
   // Das Log ist auf 200 Einträge begrenzt; markiert werden nur die neuen am Ende.
   const added = Math.max(0, state.log.length - logStart);

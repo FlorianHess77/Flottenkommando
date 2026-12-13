@@ -6,6 +6,8 @@ import type { Engine } from '../render/engine';
 import { ShipView } from '../render/shipView';
 import { button, el } from '../ui/dom';
 import type { Screen } from './screen';
+import { TIME_LABEL, WEATHER_LABEL } from '../core/weather';
+import type { TimeOfDay, WeatherPreset } from '../core/state';
 
 /** Hauptmenü mit langsam kreisender Kamera um ein Schlachtschiff. */
 export class MenuScreen implements Screen {
@@ -52,6 +54,9 @@ export class SetupScreen implements Screen {
   private readonly root: HTMLElement;
   private count = 2;
   private roundLimit = 0;
+  private weather: WeatherPreset = 'random';
+  private time: TimeOfDay | 'random' = 'random';
+  private fogOfWar = true;
   private readonly players: PlayerSetup[] = NATION_ORDER.map((nation, i) => ({
     name: `Spieler ${i + 1}`,
     color: PLAYER_COLORS[i]!.hex,
@@ -94,6 +99,16 @@ export class SetupScreen implements Screen {
           ...[2, 3, 4].map((n) => button(String(n), () => { this.count = n; this.render(); }, `small ${this.count === n ? 'active' : ''}`))),
         el('div', { class: 'row' }, el('span', { class: 'label', text: 'Rundenlimit' }),
           ...[0, 10, 15, 20].map((n) => button(n === 0 ? 'Aus' : String(n), () => { this.roundLimit = n; this.render(); }, `small ${this.roundLimit === n ? 'active' : ''}`)))),
+      el('div', { class: 'row wrap', style: 'margin-bottom:10px;gap:6px' },
+        el('span', { class: 'label', text: 'Wetter' }),
+        ...(['random', 'clear', 'overcast', 'rain', 'fog', 'storm'] as WeatherPreset[]).map((w) =>
+          button(WEATHER_LABEL[w], () => { this.weather = w; this.render(); }, `small ${this.weather === w ? 'active' : ''}`))),
+      el('div', { class: 'row wrap', style: 'margin-bottom:10px;gap:6px' },
+        el('span', { class: 'label', text: 'Tageszeit' }),
+        ...(['random', 'dawn', 'day', 'dusk', 'night'] as (TimeOfDay | 'random')[]).map((t) =>
+          button(t === 'random' ? 'Zufall' : TIME_LABEL[t], () => { this.time = t; this.render(); }, `small ${this.time === t ? 'active' : ''}`)),
+        el('span', { class: 'label', style: 'margin-left:10px', text: 'Nebel des Krieges' }),
+        button(this.fogOfWar ? 'An' : 'Aus', () => { this.fogOfWar = !this.fogOfWar; this.render(); }, `small ${this.fogOfWar ? 'active' : ''}`)),
       ...playerRows,
       el('p', { text: `Flotte je Spieler: ${fleetText}. (Flottenbau mit Punktebudget folgt in Meilenstein 8.)` }),
       el('div', { class: 'row', style: 'justify-content:space-between' },
@@ -105,7 +120,7 @@ export class SetupScreen implements Screen {
   private start(): void {
     const players = this.players.slice(0, this.count).map((p, i) => ({ ...p, name: p.name.trim() || `Spieler ${i + 1}` }));
     const seed = (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
-    this.onStart({ players, seed, options: { roundLimit: this.roundLimit } });
+    this.onStart({ players, seed, options: { roundLimit: this.roundLimit, weather: this.weather, time: this.time, fogOfWar: this.fogOfWar } });
   }
 
   onBack(): void {

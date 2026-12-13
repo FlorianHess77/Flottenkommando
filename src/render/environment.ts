@@ -27,7 +27,7 @@ export function computeLook(time: TimeOfDay, fog: number, rain: number, sunAzimu
     dawn: { sky: 0x4d6a9a, horizon: 0xe8b48a, sun: 0xffc28a, elev: 0.08, amb: 0x8a8fa8, ambI: 0.7, sunI: 1.1, deep: 0x0a1a28, shallow: 0x23424f, stars: 0 },
     day: { sky: 0x3f78bd, horizon: 0xc4d6e4, sun: 0xfff2dc, elev: 0.75, amb: 0xbcd0e0, ambI: 1.0, sunI: 1.6, deep: 0x05202f, shallow: 0x115262, stars: 0 },
     dusk: { sky: 0x34406e, horizon: 0xe0906a, sun: 0xff9a5a, elev: 0.06, amb: 0x8a7f95, ambI: 0.6, sunI: 1.0, deep: 0x0a1622, shallow: 0x2a3a48, stars: 0.1 },
-    night: { sky: 0x050a18, horizon: 0x1a2438, sun: 0x9fb4d8, elev: 0.5, amb: 0x34405a, ambI: 0.55, sunI: 0.35, deep: 0x02060c, shallow: 0x0a1824, stars: 0.9 },
+    night: { sky: 0x060c1c, horizon: 0x1e2a40, sun: 0x9fb4d8, elev: 0.5, amb: 0x3c4a66, ambI: 0.8, sunI: 0.5, deep: 0x02060c, shallow: 0x0a1824, stars: 0.9 },
   };
   const p = presets[time];
   const sky = new THREE.Color(p.sky);

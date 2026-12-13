@@ -23,7 +23,7 @@ function duel(shooter: 'battleship' | 'destroyer', target: 'battleship' | 'destr
   me.orders = { telegraph: 'stop', helm: { mode: 'rudder', rudder: 0 } };
   t.motion = { x: 0, y: distance, heading: targetHeading, speed: 0, rudder: 0 };
   t.orders = { telegraph: 'stop', helm: { mode: 'rudder', rudder: 0 } };
-  g.weather = { windFrom: 0, windSpeed: 0, seaState: 0 };
+  g.weather = { time: 'day', fog: 0, rain: 0, windFrom: 0, windSpeed: 0, seaState: 0 };
   return executeMovement(g).state;
 }
 

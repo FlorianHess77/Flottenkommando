@@ -1,6 +1,7 @@
 /**
  * Artillerie: Zielen, Salven abfeuern, Treffer auswerten.
  */
+import { canSee, updateContacts } from './visibility';
 import {
   SHIP_CLASSES, type GunSpec, type HitZone, type MountSpec, type ShipClassSpec, type WeaponGroupId,
 } from './config/ships';
@@ -84,7 +85,7 @@ export function groupStatus(ship: ShipState, group: GunGroupId, bearing: number)
 export function defaultAim(state: GameState, ship: ShipState): AimState {
   let best: { d: number; b: number } | null = null;
   for (const o of state.ships) {
-    if (o.sunk || o.owner === ship.owner || o.depth >= 3) continue;
+    if (o.sunk || o.owner === ship.owner || o.depth >= 3 || !canSee(state, ship.owner, o)) continue;
     const d = Math.hypot(o.motion.x - ship.motion.x, o.motion.y - ship.motion.y);
     if (!best || d < best.d) best = { d, b: Math.atan2(o.motion.x - ship.motion.x, o.motion.y - ship.motion.y) };
   }
@@ -108,7 +109,10 @@ export function setAim(state: GameState, shipId: string, group: GunGroupId, aim:
 
 /** Streuung (Standardabweichung der Seitenrichtung, Radiant). */
 export function dispersionSigma(state: GameState, ship: ShipState, gun: GunSpec): number {
-  return (gun.dispersion * 0.5 / 1000) * ship.fireControlPenalty * (1 + state.weather.seaState * 0.08) * listDispersionFactor(ship);
+  // Regen und Dunkelheit erschweren das Richten
+  const w = state.weather;
+  const dark = w.time === 'night' ? 1.25 : w.time === 'day' ? 1 : 1.1;
+  return (gun.dispersion * 0.5 / 1000) * ship.fireControlPenalty * (1 + w.seaState * 0.08) * (1 + (w.rain ?? 0) * 0.25) * dark * listDispersionFactor(ship);
 }
 
 export interface ShellHit {
@@ -245,6 +249,9 @@ export function fireSalvo(state: GameState, shipId: string, group: GunGroupId): 
     }
   }
   ws.salvosFired += 1;
+  // Mündungsfeuer: das Schiff ist in dieser Runde weithin sichtbar
+  ship.firedRound = next.round;
+  updateContacts(next);
   const hits = shells.filter((s) => s.hit).length;
   addLog(next, `${ship.name} feuert ${shells.length} Granaten (${GROUP_LABEL[group]}): ${hits} Treffer.`, player.id);
   if (sunk.length > 0) {

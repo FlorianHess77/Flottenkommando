@@ -123,8 +123,7 @@ describe('Torpedos', () => {
     let { g, dd } = torpedoDuel();
     g = fireTorpedoes(setTorpedoAim(g, dd.id, { bearing: 0, spread: 0, count: 1 }), dd.id).state;
     resolveRoundEnd(g);
-    expect(g.lastRoundEvents).toHaveLength(1);
-    expect(g.lastRoundEvents[0]!.kind).toBe('torpedoRun');
+    expect(g.lastRoundEvents.filter((e) => e.kind === 'torpedoRun')).toHaveLength(1);
   });
 });
 

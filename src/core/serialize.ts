@@ -4,6 +4,8 @@
 import { SHIP_CLASSES } from './config/ships';
 import { NATIONS } from './config/nations';
 import { COMPARTMENTS, STATE_VERSION, emptyDamage, type GameState } from './state';
+import { createSquadrons } from './air';
+import { SMOKE_SECONDS } from './setup';
 
 export class SaveFormatError extends Error {}
 
@@ -43,6 +45,28 @@ export function deserializeGame(json: string): GameState {
     data.lastRoundEvents ??= [];
     data.version = 5;
   }
+  if (data.version === 5) {
+    for (const s of Array.isArray(data.ships) ? data.ships : []) {
+      if (!isObj(s)) continue;
+      const spec = SHIP_CLASSES[String(s.classId) as keyof typeof SHIP_CLASSES];
+      s.smokeLeft ??= spec?.smoke ? SMOKE_SECONDS : 0;
+      s.firedRound ??= null;
+    }
+    if (isObj(data.weather)) {
+      data.weather.time ??= 'day';
+      data.weather.fog ??= 0;
+      data.weather.rain ??= 0;
+    }
+    data.smoke ??= [];
+    data.contacts ??= [];
+    if (!Array.isArray(data.squadrons)) {
+      // Träger aus älteren Spielständen bekommen ihre Staffeln an Deck
+      const st = data as unknown as GameState;
+      st.squadrons = [];
+      for (const ship of st.ships) if (!ship.sunk && SHIP_CLASSES[ship.classId]?.squadrons) st.squadrons.push(...createSquadrons(st, ship));
+    }
+    data.version = 6;
+  }
   if (data.version !== STATE_VERSION) throw new SaveFormatError(`Spielstand-Version ${String(data.version)} wird nicht unterstützt.`);
   if (!num(data.round) || !num(data.current) || !isObj(data.rng) || !num((data.rng as Record<string, unknown>).s)) {
     throw new SaveFormatError('Spielstand unvollständig (Runde/Zufallsgenerator).');
@@ -57,6 +81,14 @@ export function deserializeGame(json: string): GameState {
   if (!Array.isArray(data.ships)) throw new SaveFormatError('Schiffsliste fehlt.');
   if (!isObj(data.weather) || !Array.isArray(data.impacts)) throw new SaveFormatError('Wetter/Einschläge fehlen.');
   if (!Array.isArray(data.torpedoes) || !Array.isArray(data.lastRoundEvents)) throw new SaveFormatError('Torpedoliste fehlt.');
+  if (!Array.isArray(data.smoke) || !Array.isArray(data.contacts) || !Array.isArray(data.squadrons)) throw new SaveFormatError('Rauch/Kontakte/Staffeln fehlen.');
+  for (const q of data.squadrons) {
+    if (!isObj(q) || typeof q.id !== 'string' || !num(q.x) || !num(q.y) || !num(q.planes) || !['deck', 'outbound', 'patrol', 'returning'].includes(String(q.status))) {
+      throw new SaveFormatError('Ungültige Staffel.');
+    }
+  }
+  const w = data.weather as Record<string, unknown>;
+  if (!['dawn', 'day', 'dusk', 'night'].includes(String(w.time)) || !num(w.fog) || !num(w.rain)) throw new SaveFormatError('Ungültiges Wetter.');
   for (const t of data.torpedoes) {
     if (!isObj(t) || typeof t.id !== 'string' || !num(t.x) || !num(t.y) || !num(t.heading) || !num(t.speed) || !num(t.run) || !num(t.range)) {
       throw new SaveFormatError('Ungültiger Torpedo.');

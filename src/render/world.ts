@@ -13,6 +13,8 @@ import { windVector } from '../core/state';
 import { DEG } from '../core/units';
 import { canDetect, isSubmarine, sonarContact } from '../core/underwater';
 import { TorpedoLayer } from './torpedoes';
+import { AircraftLayer } from './aircraft';
+import { Rain } from './rain';
 
 interface Entry {
   view: ShipView;
@@ -57,6 +59,7 @@ function buildGhost(length: number, beam: number, color: number): THREE.Group {
   return g;
 }
 
+const SCREEN_COLORS = [new THREE.Color(0xd9dad6), new THREE.Color(0xc4c6c3), new THREE.Color(0xb0b3b1)];
 const SMOKE_COLORS = [new THREE.Color(0x26241f), new THREE.Color(0x3a3733), new THREE.Color(0x4a4640)];
 const FLAME_COLORS = [new THREE.Color(0xff8a1e), new THREE.Color(0xffc040), new THREE.Color(0xff5a10)];
 let wreckMaterial: THREE.MeshLambertMaterial | null = null;
@@ -98,11 +101,20 @@ export class WorldView {
   private readonly flames = new ParticleSystem(500, true, 0.05);
   private readonly tmpV = new THREE.Vector3();
   readonly torpedoes: TorpedoLayer;
+  readonly aircraft: AircraftLayer;
+  private readonly rain: Rain;
+  private readonly smokeScreen = new ParticleSystem(2400, false, 0.3);
+  private smokeEmit = 0;
+  /** Letzte bekannte Positionen unsichtbarer Gegner (Umriss) */
+  private readonly contactGhosts = new Map<string, THREE.Group>();
   private anim: { paths: Record<string, PathSample[]>; t: number; duration: number; resolve: () => void } | null = null;
   selected: string | null = null;
 
   constructor(private readonly engine: Engine) {
     this.torpedoes = new TorpedoLayer(engine);
+    this.aircraft = new AircraftLayer(engine);
+    this.rain = new Rain(engine);
+    engine.scene.add(this.smokeScreen.points);
     engine.scene.add(this.impactGroup, this.aimLine.mesh, this.aimLineFar.mesh, this.crosshair, this.smoke.points, this.flames.points);
     this.aimLine.mesh.visible = false;
     this.aimLineFar.mesh.visible = false;
@@ -484,6 +496,12 @@ export class WorldView {
       p.dashed.update(this.engine.rig.camera);
     }
     this.torpedoes.update(dt, state, viewer);
+    this.aircraft.update(dt, state, viewer);
+    this.rain.set(state.weather.rain ?? 0);
+    this.rain.update(dt);
+    this.emitSmokeScreen(dt, state);
+    this.smokeScreen.update(dt, scale);
+    this.updateContactGhosts(state, viewer);
     for (const f of this.fan) {
       f.solid.update(this.engine.rig.camera);
       f.dashed.update(this.engine.rig.camera);
@@ -527,6 +545,69 @@ export class WorldView {
     mat.opacity = contact ? 0.5 + 0.4 * Math.sin(this.engine.time * 4) : Math.max(0.35, 0.9 - e.depthShown / 90);
     const scope = e.ghost.getObjectByName('periscope');
     if (scope) scope.visible = e.depthShown <= 14;
+  }
+
+  /** Rauchschirme: dichte, helle Schwaden an jeder Rauchwolke. */
+  private emitSmokeScreen(dt: number, state: GameState): void {
+    if (state.smoke.length === 0) return;
+    this.smokeEmit += dt * state.smoke.length * 4.5;
+    const w = windVector(state.weather);
+    const night = state.weather.time === 'night' ? 0.45 : 1;
+    while (this.smokeEmit >= 1) {
+      this.smokeEmit -= 1;
+      const c = state.smoke[Math.floor(Math.random() * state.smoke.length)]!;
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * c.radius * 0.75;
+      const fade = 1 - c.age / 3.2;
+      const col = SCREEN_COLORS[Math.floor(Math.random() * SCREEN_COLORS.length)]!.clone().multiplyScalar(night);
+      this.smokeScreen.spawn({
+        x: c.x + Math.sin(a) * r, y: 6 + Math.random() * 18, z: -(c.y + Math.cos(a) * r),
+        vx: w.vx * 0.4, vy: 1 + Math.random(), vz: -w.vy * 0.4,
+        size: c.radius * (0.55 + Math.random() * 0.4), grow: 5, life: 7 + Math.random() * 3, alpha: 0.42 * fade,
+        color: col,
+      });
+    }
+  }
+
+  /** Gestrichelte Umrisse an den letzten bekannten Positionen nicht sichtbarer Gegner. */
+  private updateContactGhosts(state: GameState, viewer: PlayerId | null): void {
+    const want = new Set<string>();
+    if (viewer !== null && state.options.fogOfWar !== false) {
+      for (const c of state.contacts) {
+        if (c.player !== viewer) continue;
+        const e = this.entries.get(c.shipId);
+        if (!e || e.ship.sunk || !e.hidden) continue;
+        want.add(c.shipId);
+        let g = this.contactGhosts.get(c.shipId);
+        if (!g) {
+          g = buildGhost(e.view.spec.length, e.view.spec.beam, 0xb8c2cc);
+          g.getObjectByName('periscope')!.visible = false;
+          this.engine.scene.add(g);
+          this.contactGhosts.set(c.shipId, g);
+        }
+        toWorld(c.x, c.y, g.position);
+        g.rotation.y = -c.heading;
+        const age = state.round - c.round;
+        ((g.children[0] as THREE.Line).material as THREE.LineDashedMaterial).opacity = Math.max(0.25, 0.8 - age * 0.15);
+        this.engine.markers.set(`contact-${c.shipId}`, 0xb8c2cc, 'ghost', g.position, c.heading, 0.85, Math.max(0.3, 0.85 - age * 0.15));
+      }
+    }
+    for (const [id, g] of this.contactGhosts) {
+      if (want.has(id)) continue;
+      this.engine.scene.remove(g);
+      this.contactGhosts.delete(id);
+      this.engine.markers.remove(`contact-${id}`);
+    }
+  }
+
+  /** Letzte bekannte Position eines Gegners am Wasserpunkt (für Antippen). */
+  contactAt(state: GameState, viewer: PlayerId, x: number, y: number): { shipId: string; round: number } | null {
+    let best: { shipId: string; round: number; d: number } | null = null;
+    for (const c of state.contacts) {
+      if (c.player !== viewer || !this.contactGhosts.has(c.shipId)) continue;
+      const d = Math.hypot(c.x - x, c.y - y);
+      if (d < 250 && (!best || d < best.d)) best = { shipId: c.shipId, round: c.round, d };
+    }
+    return best;
   }
 
   /** Rauch und Flammen der Brände eines Schiffs. */
@@ -573,6 +654,12 @@ export class WorldView {
   dispose(): void {
     this.finishAnimation();
     this.torpedoes.dispose();
+    this.aircraft.dispose();
+    this.rain.dispose();
+    this.engine.scene.remove(this.smokeScreen.points);
+    this.smokeScreen.dispose();
+    for (const g of this.contactGhosts.values()) this.engine.scene.remove(g);
+    this.contactGhosts.clear();
     this.setTorpedoFan(null, [], 0, 0);
     for (const f of this.fan) {
       this.engine.scene.remove(f.solid.mesh, f.dashed.mesh);

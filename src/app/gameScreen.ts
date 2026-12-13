@@ -17,7 +17,10 @@ import type { Screen } from './screen';
 import { FirePanel, impactKey } from './firePanel';
 import { isSubmarine, type TorpedoHitEvent } from '../core/underwater';
 import type { DiveOrder } from '../core/kinematics';
-import type { RoundEvent } from '../core/state';
+import type { FlightEvent, RoundEvent, TorpedoRunEvent } from '../core/state';
+import { weatherText } from '../core/weather';
+import { canSee } from '../core/visibility';
+import { SQUADRON_LABEL } from '../core/air';
 import type { Settings } from '../platform/settings';
 
 export interface GameScreenDeps {
@@ -81,8 +84,20 @@ export class GameScreen implements Screen {
     engine.rig.onTap = (x, y) => this.handleTap(x, y);
     engine.rig.onDoubleTap = (x, y) => this.handleDoubleTap(x, y);
     engine.rig.onManualPan = null;
+    this.applyWeather();
     if (state.phase === 'gameOver') this.showGameOver();
     else this.showHandover();
+  }
+
+  private weatherKey = '';
+
+  /** Himmel, Licht, Nebel und Seegang an das Wetter der Partie anpassen (nur bei Änderung). */
+  private applyWeather(): void {
+    const w = this.state.weather;
+    const key = `${w.time}|${w.fog.toFixed(2)}|${w.rain.toFixed(2)}|${w.seaState}|${w.windFrom.toFixed(2)}`;
+    if (key === this.weatherKey) return;
+    this.weatherKey = key;
+    this.engine.setEnvironment(w.time, w.fog, w.rain, w.seaState, w.windFrom);
   }
 
   // ---- Zustand & Speichern --------------------------------------------------
@@ -129,6 +144,7 @@ export class GameScreen implements Screen {
 
   private showHandover(): void {
     this.mode = 'handover';
+    this.applyWeather();
     this.clearHud();
     // Meldungen des vorigen Spielers nicht an den nächsten weitergeben
     this.toastBox.replaceChildren();
@@ -150,12 +166,14 @@ export class GameScreen implements Screen {
   }
 
   private beginTurn(): void {
-    this.setOverlay(null);
     this.mode = 'plan';
+    this.setOverlay(null);
     this.refreshImpactMarkers();
     const sinking = this.pendingSinks[0];
-    const runs = this.roundEndRuns();
-    const runHits = new Set(runs.filter((r) => r.hit).map((r) => r.hit!));
+    const events = this.roundEndEvents();
+    const runs = events.filter((e): e is TorpedoRunEvent => e.kind === 'torpedoRun');
+    const flights = events.filter((e): e is FlightEvent => e.kind === 'flight');
+    const runHits = new Set([...runs.filter((r) => r.hit).map((r) => r.hit!), ...flights.filter((f) => f.attack?.shipId).map((f) => f.attack!.shipId!)]);
     this.showRoundEndEvents(runHits);
     const own = this.ownShips();
     this.selected = own[0]?.id ?? null;
@@ -172,28 +190,71 @@ export class GameScreen implements Screen {
       this.engine.rig.setTarget(sinkPos, true);
       this.engine.rig.setView(this.engine.rig.yaw + 0.6, 0.3, Math.max(350, spec.length * 2.8), true);
     }
-    // Torpedotreffer im Rundenende: Kamera auf den ersten sichtbaren Treffer
-    const firstHit = runs.find((r) => r.hit);
-    if (firstHit && !sinkPos) {
-      this.engine.rig.setTarget(toWorld(firstHit.toX, firstHit.toY, new THREE.Vector3()), true);
+    // Treffer im Rundenende: Kamera auf den ersten Treffer, der den aktiven Spieler betrifft
+    const firstHit = runs.find((r) => r.hit) ?? null;
+    const firstStrike = flights.find((f) => f.attack?.shipId) ?? null;
+    if (!sinkPos && (firstStrike || firstHit)) {
+      const p = firstStrike ? { x: firstStrike.attack!.x, y: firstStrike.attack!.y } : { x: firstHit!.toX, y: firstHit!.toY };
+      this.engine.rig.setTarget(toWorld(p.x, p.y, new THREE.Vector3()), true);
     }
     if (runs.length > 0) {
-      void this.world.torpedoes.playRuns(runs, 4.5, (run) => this.torpedoImpact(run.toX, run.toY, run.hit));
+      void this.world.torpedoes.playRuns(runs, 5, (run) => this.torpedoImpact(run.toX, run.toY, run.hit));
+    }
+    if (flights.length > 0) {
+      void this.world.aircraft.playFlights(flights, 5,
+        (f) => this.airStrike(f),
+        (_f, x, y) => this.effects.floatingText(new THREE.Vector3(x, 450, -y), 'Luftkampf!', 'info', 2));
     }
     if (this.state.phase === 'move') this.enterPlan();
     else this.enterFire();
   }
 
-  /** Torpedoläufe des letzten Rundenendes, die der aktive Spieler noch nicht gesehen hat. */
-  private roundEndRuns(): Extract<RoundEvent, { kind: 'torpedoRun' }>[] {
+  /** Ereignisse des letzten Rundenendes, die der aktive Spieler noch nicht gesehen hat. */
+  private roundEndEvents(): RoundEvent[] {
     const key = `${this.state.round}:${this.me}`;
     if (this.replayedRuns.has(key)) return [];
     this.replayedRuns.add(key);
-    return this.state.lastRoundEvents.filter((e): e is Extract<RoundEvent, { kind: 'torpedoRun' }> => e.kind === 'torpedoRun');
+    return this.state.lastRoundEvents;
+  }
+
+  private strikeTexts = 0;
+
+  /** Angriff einer Staffel in der Wiedergabe: Abwürfe, Treffer, ggf. Sinken freigeben. */
+  private airStrike(f: FlightEvent): void {
+    const a = f.attack;
+    if (!a) return;
+    const ship = a.shipId ? this.state.ships.find((s) => s.id === a.shipId) : null;
+    // Nebel des Krieges: fremde Angriffe auf ungesehene Schiffe nicht zeigen
+    if (ship && f.owner !== this.me && !canSee(this.state, this.me, ship)) {
+      this.world.releaseSinking(ship.id);
+      return;
+    }
+    const base = toWorld(a.x, a.y, new THREE.Vector3());
+    const len = ship ? SHIP_CLASSES[ship.classId].length : 100;
+    for (let i = 0; i < a.drops; i++) {
+      const p = base.clone().add(new THREE.Vector3((Math.random() - 0.5) * len, 0, (Math.random() - 0.5) * len));
+      window.setTimeout(() => {
+        if (i < a.hits) this.effects.explosion(p.clone().setY(f.type === 'diveBomber' ? 12 : 3), f.type === 'diveBomber' ? 16 : 13, true);
+        this.effects.splash(p, f.type === 'diveBomber' ? 260 : 330);
+      }, i * 160);
+    }
+    if (ship) {
+      const own = ship.owner === this.me;
+      const text = a.hits > 0 ? `${a.hits} ${f.type === 'diveBomber' ? 'Bomben' : 'Lufttorpedo'}treffer: ${ship.name}!` : `${SQUADRON_LABEL[f.type]}: kein Treffer auf ${ship.name}`;
+      // Mehrere gleichzeitige Angriffe nacheinander melden, damit sich die Texte nicht überdecken
+      const style = a.hits > 0 ? (own ? 'bad' : 'good') : 'neutral';
+      window.setTimeout(() => this.effects.floatingText(base.clone().setY(60), text, style), (this.strikeTexts++ % 4) * 1300);
+      window.setTimeout(() => this.world.releaseSinking(ship.id), a.drops * 160 + 300);
+    }
   }
 
   /** Torpedoexplosion an einem Schiff; gibt ein ggf. zurückgehaltenes Sinken frei. */
   private torpedoImpact(x: number, y: number, shipId: string | null): void {
+    const hidden = shipId ? this.state.ships.find((s) => s.id === shipId) : null;
+    if (hidden && !canSee(this.state, this.me, hidden)) {
+      this.world.releaseSinking(hidden.id);
+      return;
+    }
     const p = toWorld(x, y, new THREE.Vector3());
     this.effects.explosion(p.clone().setY(3), 14, true);
     this.effects.splash(p, 380);
@@ -213,7 +274,12 @@ export class GameScreen implements Screen {
         this.effects.explosion(pos.clone().setY(8), 45, true);
         this.effects.explosion(pos.clone().setY(30), 30, true);
       }
-      if (ship) this.toast(`${ship.name} sinkt – ${SINK_CAUSE_LABEL[ship.damage.sinkCause ?? 'structure']}.`);
+      // Bei Treffern im Rundenende erst nach der Wiedergabe melden
+      if (ship) {
+        const msg = `${ship.name} sinkt – ${SINK_CAUSE_LABEL[ship.damage.sinkCause ?? 'structure']}.`;
+        if (torpedoHits.has(id)) window.setTimeout(() => { if (this.mode !== 'handover') this.toast(msg); }, 5200);
+        else this.toast(msg);
+      }
       // Von einem Torpedo versenkt: erst beim Einschlag in der Wiedergabe sinken lassen
       if (!torpedoHits.has(id)) this.world.releaseSinking(id);
     }
@@ -221,7 +287,8 @@ export class GameScreen implements Screen {
     if (torpedoHits.size === 0) this.world.releaseSinking();
     const me = this.me;
     const report = this.state.log.filter((l) => l.roundEnd && l.player === me && l.round === this.state.round - 1);
-    for (const l of report.slice(-4)) this.toast(l.text);
+    const delay = torpedoHits.size > 0 ? 5200 : 0;
+    window.setTimeout(() => { if (this.mode !== 'handover') for (const l of report.slice(-4)) this.toast(l.text); }, delay);
   }
 
   // ---- Bewegungsplanung ----------------------------------------------------
@@ -239,7 +306,8 @@ export class GameScreen implements Screen {
     this.status.replaceChildren(
       el('span', { text: `Runde ${this.state.round}` }), ' · ',
       el('span', { class: 'dot', style: `background:${colorCss(p.color)}` }), p.name,
-      el('span', { class: 'phase', text: phase }));
+      el('span', { class: 'phase', text: phase }),
+      el('span', { class: 'weather', text: ` · ${weatherText(this.state.weather)}` }));
   }
 
   /** Nächstes/vorheriges eigenes Schiff wählen. */
@@ -265,6 +333,11 @@ export class GameScreen implements Screen {
       ...TELEGRAPH_ORDER.slice().reverse().map((t) =>
         button(TELEGRAPH_LABEL[t], () => this.changeOrders({ ...orders, telegraph: t }), `small ${orders.telegraph === t ? 'active' : ''}`)));
     this.right.replaceChildren(telegraph);
+    // Rauchschirm (Zerstörer)
+    const smokePanel = SHIP_CLASSES[ship.classId].smoke ? el('div', { class: 'panel rudder-panel', style: 'gap:6px' },
+      el('span', { class: 'label', text: 'Rauch' }),
+      button(orders.smoke ? 'Rauch legen: AN' : 'Rauch legen: aus', () => this.changeOrders({ ...orders, smoke: !orders.smoke }), `small ${orders.smoke ? 'active' : ''}`),
+      el('span', { class: 'sub', style: 'font-size:12px;color:var(--muted)', text: ship.smokeLeft > 0 ? `Vorrat ${Math.round(ship.smokeLeft)} s` : 'Vorrat leer' })) : null;
     // U-Boot: Tauchbefehl als eigene Leiste über dem Ruder
     const divePanel = isSubmarine(ship) ? el('div', { class: 'panel rudder-panel', style: 'gap:6px' },
       el('span', { class: 'label', text: 'Tauchen' }),
@@ -288,14 +361,14 @@ export class GameScreen implements Screen {
       this.changeOrders({ ...cur, helm }, false);
     };
     if (ship.damage.rudderJam !== null) {
-      this.bottom.replaceChildren(...(divePanel ? [divePanel] : []), el('div', { class: 'panel rudder-panel' },
+      this.bottom.replaceChildren(...(divePanel ? [divePanel] : []), ...(smokePanel ? [smokePanel] : []), el('div', { class: 'panel rudder-panel' },
         el('span', { class: 'label', text: 'Ruder' }),
         el('div', { class: 'rudder-value', style: 'min-width:0;color:var(--danger)', text: `blockiert: ${helmText({ mode: 'rudder', rudder: ship.damage.rudderJam })}` }),
         el('span', { class: 'sub', style: 'font-size:12px;color:var(--muted)', text: 'Reparatur über 🔧' })));
       return;
     }
     const courseMode = orders.helm.mode === 'course';
-    this.bottom.replaceChildren(...(divePanel ? [divePanel] : []), el('div', { class: 'panel rudder-panel' },
+    this.bottom.replaceChildren(...(divePanel ? [divePanel] : []), ...(smokePanel ? [smokePanel] : []), el('div', { class: 'panel rudder-panel' },
       courseMode ? null : el('span', { class: 'label', text: 'Ruder' }),
       repeatButton('«', () => step(1, 10, true, -1)),
       repeatButton('‹', () => step(1, 10, false, -1)),
@@ -432,6 +505,11 @@ export class GameScreen implements Screen {
       else if (this.mode === 'fire') this.firePanel?.tapEnemy(ship.id);
       else this.toast(`${ship.name} (${SHIP_CLASSES[ship.classId].name}, ${playerById(this.state, ship.owner)?.name ?? ''})`);
       return;
+    }
+    const contact = hit.water ? this.world.contactAt(this.state, this.me, hit.water.x, hit.water.y) : null;
+    if (contact && this.mode === 'plan') {
+      const ship = this.state.ships.find((s) => s.id === contact.shipId);
+      this.toast(`${ship?.name ?? 'Gegner'}: zuletzt gesehen in Runde ${contact.round}`);
     }
     if (this.mode === 'plan' && hit.water) {
       // Kurs auf den angetippten Punkt
@@ -641,6 +719,7 @@ export class GameScreen implements Screen {
 
   dispose(): void {
     window.clearTimeout(this.saveTimer);
+    this.engine.setEnvironment('day', 0, 0, 2, 0);
     this.firePanel?.dispose();
     this.effects.dispose();
     this.world.dispose();

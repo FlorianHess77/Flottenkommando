@@ -4,10 +4,15 @@
 import { SHIP_CLASSES, type ShipClassId } from './config/ships';
 import { NATIONS, type NationId } from './config/nations';
 import { telegraphSpeed } from './kinematics';
-import { createRng, nextFloat, nextRange } from './rng';
+import { createRng } from './rng';
 import { STATE_VERSION, type GameOptions, type GameState, type ShipState, emptyDamage } from './state';
 import { MAP_HALF, wrapAngle } from './units';
 import { initialWeapons } from './artillery';
+import { createWeather } from './weather';
+import { createSquadrons } from './air';
+
+/** Rauchvorrat eines Zerstörers in Sekunden (drei volle Runden). */
+export const SMOKE_SECONDS = 180;
 
 export interface PlayerSetup {
   name: string;
@@ -26,7 +31,7 @@ export interface GameSetup {
 export const FLEET_BUDGET = 1000;
 
 /** Standardflotte (bis zum Flottenbau in Meilenstein 8). */
-export const DEFAULT_FLEET: ShipClassId[] = ['battleship', 'heavyCruiser', 'destroyer', 'submarine'];
+export const DEFAULT_FLEET: ShipClassId[] = ['carrier', 'battleship', 'heavyCruiser', 'destroyer', 'submarine'];
 
 export function fleetCost(fleet: readonly ShipClassId[]): number {
   return fleet.reduce((sum, id) => sum + SHIP_CLASSES[id].points, 0);
@@ -74,20 +79,19 @@ export function createGame(setup: GameSetup): GameState {
     ships: [],
     options: { ...setup.options },
     log: [],
-    weather: { windFrom: 0, windSpeed: 0, seaState: 2 },
+    weather: { time: 'day', fog: 0, rain: 0, windFrom: 0, windSpeed: 0, seaState: 2 },
     impacts: [],
     torpedoes: [],
     lastRoundEvents: [],
+    smoke: [],
+    contacts: [],
+    squadrons: [],
     winner: null,
     nextId: 1,
   };
 
-  // Wetter (Meilenstein 6 erweitert dies um Tageszeit, Regen und Nebel)
-  state.weather = {
-    windFrom: nextFloat(state.rng) * Math.PI * 2,
-    windSpeed: Math.round(nextRange(state.rng, 1, 9) * 10) / 10,
-    seaState: Math.floor(nextRange(state.rng, 1, 4)),
-  };
+  // Wetter und Tageszeit nach den Partieoptionen
+  state.weather = createWeather(state.rng, setup.options.weather ?? 'random', setup.options.time ?? 'random');
 
   setup.players.forEach((p, i) => {
     const start = startPosition(i, setup.players.length);
@@ -129,8 +133,11 @@ export function createGame(setup: GameSetup): GameState {
         depth: 0,
         torpedoAim: null,
         dcDepth: 30,
+        smokeLeft: spec.smoke ? SMOKE_SECONDS : 0,
+        firedRound: null,
       };
       state.ships.push(ship);
+      if (spec.squadrons) state.squadrons.push(...createSquadrons(state, ship));
     });
   });
   return state;

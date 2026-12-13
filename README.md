@@ -3,10 +3,12 @@
 Rundenbasiertes 3D-Seekriegsspiel im Zweiten Weltkrieg, als installierbare Web-App (PWA)
 für **Android** (Chrome). Auf dem iPhone über Safari läuft sie ebenfalls. 2–4 Spieler spielen jeder gegen jeden an einem Gerät (Hot-Seat).
 
-> **Stand: Meilenstein 5 von 8.** Hot-Seat-Partien für 2–4 Spieler mit Bewegungsplanung,
+> **Stand: Meilenstein 7 von 8.** Hot-Seat-Partien für 2–4 Spieler mit Bewegungsplanung,
 > Artillerie mit echter Ballistik und Panzerdurchschlag, einem Schadensmodell mit
-> Bränden, Wassereinbruch, Schlagseite, Schadenskontrolle und sichtbarem Sinken sowie
-> Torpedos, die über mehrere Runden laufen, tauchenden U-Booten, Sonar und Wasserbomben.
+> Bränden, Wassereinbruch, Schlagseite, Schadenskontrolle und sichtbarem Sinken,
+> Torpedos, die über mehrere Runden laufen, tauchenden U-Booten, Sonar und Wasserbomben,
+> Wetter, Tageszeit, Nebel des Krieges und Rauchschirmen sowie Flugzeugträgern mit
+> Torpedobombern, Sturzkampfbombern, Jägern und Flak.
 
 ## Spielen
 
@@ -83,7 +85,27 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    den Schadensbericht mit Seitenriss und Draufsicht des Schiffs: Wasser in den Abteilungen,
    Brände, Trefferlöcher, zerstörte Türme, Maschine, Ruder und Schlagseite auf einen Blick. Dort wählst du den **Schwerpunkt der Schadenskontrolle**: Ausgewogen,
    Brände, Lecks oder Reparatur.
-8. **Sieg:** Es gewinnt, wer als Letzter schwimmende Schiffe hat. Mit Rundenlimit gewinnt nach der
+8. **Wetter und Sicht:** Beim Einrichten der Partie wählst du Wetter (Klar, Bewölkt, Regen, Nebel,
+   Sturm oder Zufall), Tageszeit (Morgengrauen, Tag, Abenddämmerung, Nacht oder Zufall) und ob der
+   **Nebel des Krieges** gilt (Standard: an). Dann siehst du Gegner nur in Sichtweite deiner Schiffe
+   und Flugzeuge. Wer feuert, verrät sich durch das Mündungsfeuer, nachts besonders weit. Gegner,
+   die aus der Sicht verschwinden, bleiben als grauer gestrichelter Umriss an ihrer **letzten
+   bekannten Position** stehen (Antippen zeigt, in welcher Runde sie gesehen wurden). Oben in der
+   Statuszeile stehen Tageszeit und Wetter. Wind und Wetter ändern sich langsam von Runde zu Runde.
+9. **Rauchschirm:** Zerstörer haben in der Bewegungsplanung den Knopf **Rauch legen**. Solange er an
+   ist, legt das Schiff eine Rauchwand hinter sich (Vorrat: 3 Runden). Rauch versperrt die Sicht,
+   außer auf kurze Entfernung (500 m), treibt mit dem Wind und verzieht sich nach 3 Runden.
+10. **Flugzeugträger:** In der Feuerphase ist beim Träger „Flugzeuge“ gewählt. Unten wählst du eine
+   Staffel (2× Torpedobomber, 2× Sturzkampfbomber, 1× Jäger, je 6 Flugzeuge), tippst ein Ziel an
+   (gegnerisches Schiff oder Wasserpunkt) und drückst **STARTEN**. Höchstens 2 Starts pro Runde.
+   Die Staffeln fliegen im Rundenende (rund 4–6 km pro Runde), greifen an, fliegen zurück und
+   landen. Ein angetipptes Schiff wird verfolgt, solange es gesehen wird. Kommt die Staffel an und
+   findet kein Ziel im Umkreis von 1,5 km, kehrt sie um. Jäger patrouillieren 3 Runden über dem
+   angetippten Punkt und fangen gegnerische Staffeln ab. Eine Staffel in der Luft wählst du aus und
+   holst sie mit **RÜCKRUF** zurück. Nach der Übergabe siehst du die Flüge als Wiedergabe mit den
+   Angriffen. **Flak:** Alle Schiffe schießen automatisch auf gegnerische Flugzeuge in 1,8 km
+   Umkreis, beim Angriffsanflug besonders stark. Begleitschiffe schützen also ihren Verband.
+11. **Sieg:** Es gewinnt, wer als Letzter schwimmende Schiffe hat. Mit Rundenlimit gewinnt nach der
    letzten Runde die meiste versenkte Tonnage (bei Gleichstand die meiste verbliebene).
 
 Der Spielstand wird nach **jeder Aktion** gespeichert (IndexedDB). Wird die App geschlossen, auch
@@ -137,6 +159,9 @@ src/
     collision.ts   Kollisionen (Kapsel-Modell) und Kollisionsschaden
     damage.ts      Schadensmodell: Treffer, Brände, Lecks, Schlagseite, Schadenskontrolle
     underwater.ts  Torpedos, U-Boote (Tauchen), Ortung (Sonar), Wasserbomben
+    weather.ts     Wetter, Tageszeit, Sichtweite
+    visibility.ts  Nebel des Krieges: Sicht, Rauch, letzte bekannte Positionen
+    air.ts         Flugzeugträger, Staffeln, Luftangriffe, Luftkampf, Flak
     serialize.ts   Speichern/Laden mit Prüfung
     rng.ts         Seed-Zufallsgenerator (Zustand = eine Zahl, im Spielstand speicherbar)
     units.ts       Einheiten, Kartengröße, Rundenlänge
@@ -187,8 +212,8 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   Kollisionen sinken nicht automatisch, können ein Schiff aber über die Struktur versenken.
 - Start: Jeder Spieler beginnt am Kartenrand (Spieler 1 im Süden, die anderen gleichmäßig
   verteilt) in Dwarslinie mit 750 m Abstand, alle mit halber Fahrt Richtung Kartenmitte.
-- Standardflotte bis zum Flottenbau (Meilenstein 8): Schlachtschiff, Schwerer Kreuzer,
-  Zerstörer, U-Boot (seit Meilenstein 5, damit sich U-Boote testen lassen).
+- Standardflotte bis zum Flottenbau (Meilenstein 8): Flugzeugträger, Schlachtschiff, Schwerer
+  Kreuzer, Zerstörer, U-Boot (damit sich alle Waffen testen lassen).
 - Der Übergabebildschirm ist undurchsichtig. Nach einem Neustart der App erscheint immer zuerst
   die Übergabe, damit niemand fremde Planungen sieht.
 - Die Android-Zurück-Taste öffnet das Pausenmenü, statt die App zu schließen.
@@ -291,6 +316,46 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   Überwasserschiffe hinzu.
 - Spielstände aus Meilenstein 4 werden beim Laden übernommen (ohne Torpedos, alle Schiffe aufgetaucht).
 
+**Wetter, Sicht und Nebel des Krieges (Meilenstein 6)**
+- Sichtweite = Grundwert der Tageszeit (Tag 12 km, Morgengrauen 8 km, Dämmerung 7 km, Nacht 3 km),
+  verringert durch Nebel (bis −80 %) und Regen (bis −40 %), mindestens 800 m. Ein Schiff sieht
+  höchstens so weit wie seine eigene Sichtweite aus der Schiffskonfiguration. Große Schiffe sind
+  weiter zu sehen (Größenfaktor 0,6–1,25 aus Länge und Aufbauten).
+- Mündungsfeuer: Wer in einer Runde gefeuert hat, ist für den Rest der Runde auf das 1,4-Fache
+  (Tag), 2-Fache (Dämmerung) bzw. 3-Fache (Nacht) der Sichtweite zu sehen.
+- Regen (bis +25 %) und Dunkelheit (Dämmerung +10 %, Nacht +25 %) vergrößern die Streuung.
+- Die Tageszeit bleibt die ganze Partie gleich (eine Runde ist nur eine Minute). Wind, Regen und
+  Nebel ändern sich im Rundenende leicht. Der Seegang bleibt, damit die Wellen nicht springen.
+  Das neue Wetter wird während der Übergabe übernommen.
+- Gegner außerhalb der Sicht sind weder zu sehen noch anzutippen, man kann aber blind auf ihre
+  vermutete Position schießen. Treffer zählen trotzdem. Fremde Explosionen bei ungesehenen
+  Schiffen werden nicht gezeigt.
+- Rauch: Ein Zerstörer setzt beim Rauchlegen alle 6 s eine Wolke (Radius 110 m) am Heck ab. Eine
+  Sichtlinie, die eine Wolke schneidet, ist blockiert. Wolken treiben mit halber
+  Windgeschwindigkeit, wachsen bis 220 m und verschwinden nach 3 Rundenenden.
+- Ohne Nebel des Krieges ist alles sichtbar, außer getauchten U-Booten.
+
+**Flugzeugträger und Staffeln (Meilenstein 7)**
+- Staffeln fliegen wie Torpedos nur im Rundenende (60 s in 1-s-Schritten): Torpedobomber 72 m/s,
+  Sturzkampfbomber 80 m/s, Jäger 95 m/s. Zwischen den Rundenenden kreisen sie über ihrer Position.
+- Angriff: Torpedobomber werfen in 800 m Entfernung ab, Sturzkampfbomber direkt über dem Ziel.
+  Trefferchance je Flugzeug nach Zielgröße und Fahrt (schnelle Schiffe weichen aus):
+  Torpedobomber 42 %, Sturzkampfbomber 32 % (Grundwert). Lufttorpedos wirken wie Torpedotreffer
+  (Schaden 55). Bomben (Schaden 34) durchschlagen Decks unter 110 mm, sonst zünden sie oft einen
+  Brand. Treffer können Türme, Maschine oder Magazine treffen.
+- Flak: Jedes Schiff schießt in 1,8 km Umkreis (0,22 % je Flugzeug, Sekunde und Punkt Flakstärke).
+  Beim Angriffsanflug feuern alle Schiffe in 1,8 km um das Ziel zusammen (3,5 % je Flugzeug und
+  Punkt Flakstärke, höchstens 60 %).
+- Jäger: patrouillieren 3 Runden über einem Punkt und greifen gegnerische Staffeln in 2,2 km
+  Umkreis einmal pro Runde an (je Jäger 40 % Abschuss gegen Bomber, Bordschützen 6 %;
+  Jäger gegen Jäger je 28 %).
+- Treibstoff: Nach 4 Runden in der Luft kehrt eine Staffel um, nach 8 muss sie notwassern. Ist der
+  Träger gesunken, gehen heimkehrende Staffeln verloren. Starten geht nicht bei zwei oder mehr
+  Bränden an Bord. Gelandete Staffeln sind sofort wieder einsatzbereit, Verluste werden nicht ersetzt.
+- Flugzeuge klären auf: Was eine Staffel in 4 km Umkreis sieht (begrenzt durch die Sichtweite),
+  sieht auch ihr Spieler.
+- Spielstände aus Meilenstein 5 werden übernommen (Tag, klares Wetter, Träger mit vollen Staffeln).
+
 **Nationen**
 - Alle vier Nationen haben **identische Schiffswerte**, damit das Spiel ausgeglichen bleibt. Sie
   unterscheiden sich in Anstrich und Schiffsnamen. Die Spielerfarbe erscheint als Band am
@@ -336,6 +401,6 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 3. ✅ Artillerie mit Ballistik, Zielsystem, Granatenkamera
 4. ✅ Schadensmodell, Brände, Wassereinbruch, Sinken, Siegbedingung
 5. ✅ Torpedos, U-Boote, Sonar, Wasserbomben
-6. ⬜ Wetter, Wind, Sichtweite, Nebel des Krieges, Rauch
-7. ⬜ Flugzeugträger und Staffeln, Flak
+6. ✅ Wetter, Wind, Sichtweite, Nebel des Krieges, Rauch
+7. ✅ Flugzeugträger und Staffeln, Flak
 8. ⬜ Flottenbau, Menüs, Einstellungen, Tutorial, Sound, Feinschliff

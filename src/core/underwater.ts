@@ -10,9 +10,11 @@ import {
   type DamageEffect,
 } from './damage';
 import { RuleError } from './errors';
+import { canSee } from './visibility';
+import { visibilityRange } from './weather';
 import { chance, nextFloat } from './rng';
 import {
-  addLog, cloneState, currentPlayer, type GameState, type PlayerId, type RoundEvent, type ShipState,
+  addLog, cloneState, currentPlayer, type GameState, type PlayerId, type TorpedoRunEvent, type ShipState,
   type TorpedoAim, type TorpedoState,
 } from './state';
 import { DEG, angleDiff, clamp, knotsToMs, wrapAngle } from './units';
@@ -51,17 +53,9 @@ export function stepDepth(ship: ShipState, seconds: number): number {
 
 // ---- Ortung -----------------------------------------------------------------------
 
-/** Kann `viewer` dieses Schiff sehen bzw. orten? (getauchte U-Boote nur per Sonar/Sehrohr) */
+/** Kann `viewer` dieses Schiff sehen bzw. orten? (Sicht, Rauch, Sonar, Aufklärung) */
 export function canDetect(state: GameState, viewer: PlayerId, ship: ShipState): boolean {
-  if (ship.owner === viewer || !isSubmarine(ship) || ship.depth < 2) return true;
-  for (const o of state.ships) {
-    if (o.sunk || o.owner !== viewer) continue;
-    const d = Math.hypot(o.motion.x - ship.motion.x, o.motion.y - ship.motion.y);
-    const sonar = SHIP_CLASSES[o.classId].sonarRange;
-    if (sonar > 0 && d <= sonar && o.depth < 2) return true;
-    if (ship.depth <= PERISCOPE_MAX && d <= PERISCOPE_SIGHT) return true;
-  }
-  return false;
+  return canSee(state, viewer, ship);
 }
 
 /** Ortung per Sonar (statt Sicht)? Für die Darstellung als Sonarkontakt. */
@@ -71,7 +65,8 @@ export function sonarContact(state: GameState, viewer: PlayerId, ship: ShipState
 
 export function canSeeTorpedo(state: GameState, viewer: PlayerId, t: TorpedoState): boolean {
   if (t.owner === viewer) return true;
-  return state.ships.some((o) => !o.sunk && o.owner === viewer && Math.hypot(o.motion.x - t.x, o.motion.y - t.y) <= TORPEDO_SIGHT);
+  const r = Math.min(TORPEDO_SIGHT, visibilityRange(state.weather));
+  return state.ships.some((o) => !o.sunk && o.owner === viewer && Math.hypot(o.motion.x - t.x, o.motion.y - t.y) <= r);
 }
 
 // ---- Torpedos ---------------------------------------------------------------------
@@ -253,8 +248,8 @@ export function checkTorpedoContacts(state: GameState, movers: ShipState[]): Tor
 }
 
 /** Rundenende: alle Torpedos laufen 60 s weiter. Liefert die Wiedergabe-Ereignisse. */
-export function advanceTorpedoes(state: GameState, seconds = 60): RoundEvent[] {
-  const events: RoundEvent[] = [];
+export function advanceTorpedoes(state: GameState, seconds = 60): TorpedoRunEvent[] {
+  const events: TorpedoRunEvent[] = [];
   const dt = 0.5;
   const steps = Math.round(seconds / dt);
   for (const t of [...state.torpedoes]) {

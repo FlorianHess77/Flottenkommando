@@ -13,6 +13,7 @@ import {
   torpedoSpec, torpedoStatus,
 } from '../core/underwater';
 import type { TorpedoAim } from '../core/state';
+import { STATUS_LABEL, SQUADRON_LABEL, etaRounds, launchSquadron, launchesLeft, recallSquadron, squadronsOf } from '../core/air';
 import { toWorld } from '../render/shipView';
 import * as THREE from 'three';
 import type { Engine } from '../render/engine';
@@ -62,7 +63,11 @@ const AIM_LINE_LENGTH = 1200;
 export class FirePanel {
   private group: GunGroupId = 'main';
   /** Torpedos bzw. Wasserbomben statt Geschützen */
-  private special: 'torpedo' | 'depthCharge' | null = null;
+  private special: 'torpedo' | 'depthCharge' | 'air' | null = null;
+  /** Träger: Geschütze ausdrücklich gewählt (sonst zuerst Flugzeuge) */
+  private gunsPicked = false;
+  private airSel: string | null = null;
+  private airTarget: { x: number; y: number; shipId: string | null } | null = null;
   private dcDepth = 30;
   private dcTimers: number[] = [];
   private target: string | null = null;
@@ -85,6 +90,17 @@ export class FirePanel {
     if (!ship) return;
     if (this.special === 'torpedo' && !torpedoSpec(ship)) this.special = null;
     if (this.special === 'depthCharge' && !depthChargeSpec(ship)) this.special = null;
+    const carrier = SHIP_CLASSES[ship.classId].squadrons !== undefined;
+    if (this.special === 'air' && !carrier) this.special = null;
+    if (!this.special && carrier && !this.gunsPicked) this.special = 'air';
+    if (this.special === 'air') {
+      const sq = squadronsOf(this.d.getState(), ship.id);
+      if (!sq.some((q) => q.id === this.airSel)) {
+        this.airSel = sq.find((q) => q.status === 'deck')?.id ?? sq[0]?.id ?? null;
+        this.airTarget = null;
+      }
+      return;
+    }
     // Getauchtes U-Boot oder Schiff ohne Geschütze: gleich Torpedos
     if (!this.special && (ship.depth > 1 || !GUN_GROUPS.some((g) => gunSpec(ship, g))) && torpedoSpec(ship)) this.special = 'torpedo';
     if (this.special === 'torpedo') {
@@ -137,11 +153,14 @@ export class FirePanel {
     if (this.salvo) return;
     this.d.action.replaceChildren(el('div', { class: 'col', style: 'align-items:flex-end' },
       button('Zug beenden ✓', () => this.d.endTurn(), 'small'),
-      button(this.special === 'depthCharge' ? 'WERFEN!' : this.special === 'torpedo' ? 'LOS!' : 'FEUER!', () => this.fire(), 'danger big-action')));
+      button(this.special === 'depthCharge' ? 'WERFEN!' : this.special === 'torpedo' ? 'LOS!' : this.special === 'air' ? this.airButtonLabel() : 'FEUER!', () => this.fire(), 'danger big-action')));
     if (ship && this.special) {
-      this.d.world.setAimLine(null, 0, 0, 0);
-      this.d.world.setCrosshair(null);
+      if (this.special !== 'air') {
+        this.d.world.setAimLine(null, 0, 0, 0);
+        this.d.world.setCrosshair(null);
+      }
       if (this.special === 'torpedo') this.renderTorpedo(ship);
+      else if (this.special === 'air') this.renderAir(ship);
       else this.renderDepthCharge(ship);
       return;
     }
@@ -198,8 +217,14 @@ export class FirePanel {
       const a = ship.aim[g];
       const st = groupStatus(ship, g, a?.bearing ?? ship.motion.heading)!;
       return mk(`${GROUP_LABEL[g]} ${gun.caliber} mm`, ship.depth > 1 ? 'nur aufgetaucht' : `Salven ${st.salvosLeft}/${gun.salvosPerRound} · ${st.ammo} Schuss`,
-        !this.special && g === this.group, () => { this.special = null; this.group = g; this.ensureGroup(); this.render(); });
+        !this.special && g === this.group, () => { this.special = null; this.gunsPicked = true; this.group = g; this.ensureGroup(); this.render(); });
     });
+    if (SHIP_CLASSES[ship.classId].squadrons) {
+      const st = this.d.getState();
+      const sq = squadronsOf(st, ship.id);
+      out.unshift(mk('Flugzeuge', `${sq.filter((q) => q.status === 'deck').length} Staffeln an Deck · ${launchesLeft(st, ship.id)} Starts`, this.special === 'air',
+        () => { this.special = 'air'; this.ensureGroup(); this.render(); }));
+    }
     const tp = torpedoSpec(ship);
     if (tp && ship.weapons.torpedo) {
       const ws = ship.weapons.torpedo;
@@ -292,6 +317,75 @@ export class FirePanel {
     }
     if (!(t > 0 && Number.isFinite(t))) return Math.atan2(px, py);
     return Math.atan2(px + vx * t, py + vy * t);
+  }
+
+  // ---- Flugzeuge ----------------------------------------------------------------
+
+  private airButtonLabel(): string {
+    const q = this.d.getState().squadrons.find((x) => x.id === this.airSel);
+    return q && q.status !== 'deck' ? 'RÜCKRUF' : 'STARTEN';
+  }
+
+  private renderAir(ship: ShipState): void {
+    const st = this.d.getState();
+    const sq = squadronsOf(st, ship.id);
+    const sel = sq.find((q) => q.id === this.airSel) ?? null;
+    this.d.right.replaceChildren(el('div', { class: 'panel col', style: 'gap:4px' },
+      ...this.weaponButtons(ship),
+      el('div', { class: 'sub', style: 'font-size:12px;color:var(--muted);max-width:220px', text: 'Staffel wählen, Ziel antippen, starten. Sie fliegt im Rundenende.' })));
+    const short: Record<string, string> = { torpedoBomber: 'Torpedo', diveBomber: 'Sturzkampf', fighter: 'Jäger' };
+    const chips = sq.map((q) => {
+      const b = button('', () => { this.airSel = q.id; this.airTarget = null; this.render(); }, `small ${q.id === this.airSel ? 'active' : ''}`);
+      b.style.cssText = 'display:flex;flex-direction:column;align-items:flex-start;line-height:1.1;padding:3px 8px';
+      b.append(el('span', { text: `${short[q.type]} ${q.planes}/${q.maxPlanes}` }),
+        el('span', { style: 'font-size:10px;font-weight:500;opacity:.85', text: q.status === 'deck' ? 'an Deck' : `✈ ${STATUS_LABEL[q.status]}` }));
+      return b;
+    });
+    let info: string;
+    if (!sel) info = 'Keine Staffeln mehr.';
+    else if (sel.status !== 'deck') info = `${SQUADRON_LABEL[sel.type]}: ${STATUS_LABEL[sel.status]} – „Rückruf“ holt sie zum Träger.`;
+    else if (!this.airTarget) info = sel.type === 'fighter' ? 'Patrouillenpunkt auf der Karte antippen (Jäger schützen den Luftraum).' : 'Ziel antippen: gegnerisches Schiff oder Wasserpunkt.';
+    else {
+      const tgt = this.airTarget.shipId ? st.ships.find((s) => s.id === this.airTarget!.shipId) : null;
+      const d = Math.hypot(this.airTarget.x - ship.motion.x, this.airTarget.y - ship.motion.y);
+      const eta = etaRounds(sel, this.airTarget.x, this.airTarget.y);
+      info = `${tgt ? `Ziel ${tgt.name}` : sel.type === 'fighter' ? 'Patrouille' : 'Zielgebiet'} · ${(d / 1000).toFixed(1)} km · ${eta <= 1 ? 'Ankunft im nächsten Rundenende' : `≈ ${Math.ceil(eta)} Runden`}`;
+    }
+    if (launchesLeft(st, ship.id) <= 0 && sel?.status === 'deck') info = 'In dieser Runde starten keine weiteren Staffeln.';
+    this.d.bottom.replaceChildren(
+      el('div', { class: 'panel rudder-panel', style: 'gap:4px;flex-wrap:wrap;justify-content:center' }, ...chips),
+      el('div', { class: 'panel rudder-panel', style: 'min-height:0;padding:6px 12px' }, el('span', { class: 'sub', style: 'font-size:13px', text: info })));
+    if (this.airTarget && sel?.status === 'deck') {
+      const b = Math.atan2(this.airTarget.x - ship.motion.x, this.airTarget.y - ship.motion.y);
+      const d = Math.hypot(this.airTarget.x - ship.motion.x, this.airTarget.y - ship.motion.y);
+      this.d.world.setAimLine({ x: ship.motion.x, y: ship.motion.y }, b, d, d);
+      this.d.world.setCrosshair(this.airTarget);
+    } else {
+      this.d.world.setAimLine(null, 0, 0, 0);
+      this.d.world.setCrosshair(null);
+    }
+  }
+
+  private launchAir(ship: ShipState): void {
+    const st = this.d.getState();
+    const q = st.squadrons.find((x) => x.id === this.airSel);
+    if (!q) return;
+    try {
+      if (q.status !== 'deck') {
+        this.d.commit(recallSquadron(st, q.id), true);
+        this.d.toast(`${SQUADRON_LABEL[q.type]} kehren zum Träger zurück.`);
+      } else {
+        if (!this.airTarget) { this.d.toast('Erst ein Ziel auf der Karte antippen.'); return; }
+        this.d.commit(launchSquadron(st, q.id, this.airTarget), true);
+        this.d.toast(`${SQUADRON_LABEL[q.type]} gestartet – sie fliegen im Rundenende.`);
+        this.airTarget = null;
+        this.airSel = squadronsOf(this.d.getState(), ship.id).find((x) => x.status === 'deck')?.id ?? this.airSel;
+      }
+    } catch (e) {
+      if (e instanceof RuleError) this.d.toast(e.message); else throw e;
+      return;
+    }
+    this.render();
   }
 
   // ---- Wasserbomben -------------------------------------------------------------
@@ -425,6 +519,11 @@ export class FirePanel {
     const tgt = this.d.getState().ships.find((s) => s.id === id);
     if (!ship || !tgt || this.salvo) return;
     this.target = id;
+    if (this.special === 'air') {
+      this.airTarget = { x: tgt.motion.x, y: tgt.motion.y, shipId: tgt.id };
+      this.render();
+      return;
+    }
     if (this.special === 'torpedo') {
       const b = this.d.settings().aimAssist ? this.interceptBearing(ship, tgt) : Math.atan2(tgt.motion.x - ship.motion.x, tgt.motion.y - ship.motion.y);
       this.changeTorpedo({ bearing: wrapAngle(b) });
@@ -443,6 +542,11 @@ export class FirePanel {
     this.target = null;
     if (this.special === 'torpedo') {
       this.changeTorpedo({ bearing: wrapAngle(Math.atan2(p.x - ship.motion.x, p.y - ship.motion.y)) });
+      return;
+    }
+    if (this.special === 'air') {
+      this.airTarget = { x: p.x, y: p.y, shipId: null };
+      this.render();
       return;
     }
     if (this.special) return;
@@ -472,6 +576,7 @@ export class FirePanel {
     if (!ship || this.salvo) return;
     if (this.special === 'torpedo') { this.launchTorpedoes(ship); return; }
     if (this.special === 'depthCharge') { this.dropCharges(ship); return; }
+    if (this.special === 'air') { this.launchAir(ship); return; }
     let result;
     try {
       result = fireSalvo(this.d.getState(), ship.id, this.group);

@@ -8,7 +8,7 @@ import type { NationId } from './config/nations';
 import type { MotionOrders, MotionState } from './kinematics';
 import type { RngState } from './rng';
 
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 6;
 
 export type PlayerId = number;
 
@@ -67,6 +67,10 @@ export interface ShipState {
   torpedoAim: TorpedoAim | null;
   /** Eingestellte Wasserbombentiefe in m */
   dcDepth: number;
+  /** Verbleibender Rauchvorrat in Sekunden (nur Schiffe mit Rauchanlage) */
+  smokeLeft: number;
+  /** Runde, in der das Schiff zuletzt gefeuert hat (Mündungsfeuer verrät es) */
+  firedRound: number | null;
 }
 
 export interface TorpedoAim {
@@ -93,8 +97,75 @@ export interface TorpedoState {
 }
 
 /** Ereignisse der letzten Rundenende-Phase (für die Wiedergabe nach der Übergabe). */
-export type RoundEvent =
-  | { kind: 'torpedoRun'; id: string; owner: PlayerId; fromX: number; fromY: number; toX: number; toY: number; heading: number; hit: string | null };
+export interface TorpedoRunEvent { kind: 'torpedoRun'; id: string; owner: PlayerId; fromX: number; fromY: number; toX: number; toY: number; heading: number; hit: string | null }
+
+export type RoundEvent = TorpedoRunEvent | FlightEvent;
+
+/** Flug einer Staffel im Rundenende (für die Wiedergabe). */
+export interface FlightEvent {
+  kind: 'flight';
+  id: string;
+  owner: PlayerId;
+  type: SquadronType;
+  /** Wegpunkte im Abstand von 5 s (x, y) */
+  path: [number, number][];
+  planesFrom: number;
+  planesTo: number;
+  /** Angriff: Zeitpunkt als Anteil am Pfad (0 … 1) */
+  attack: { at: number; x: number; y: number; shipId: string | null; drops: number; hits: number } | null;
+  /** Luftkampf mit Jägern: Zeitpunkt als Anteil */
+  dogfight: number | null;
+  landed: boolean;
+  lost: boolean;
+}
+
+export type SquadronType = 'torpedoBomber' | 'diveBomber' | 'fighter';
+export type SquadronStatus = 'deck' | 'outbound' | 'patrol' | 'returning';
+
+export interface SquadronState {
+  id: string;
+  owner: PlayerId;
+  /** Trägerschiff */
+  carrier: string;
+  type: SquadronType;
+  planes: number;
+  maxPlanes: number;
+  status: SquadronStatus;
+  x: number;
+  y: number;
+  heading: number;
+  /** Zielpunkt (Angriff) bzw. Patrouillenpunkt (Jäger) */
+  targetX: number;
+  targetY: number;
+  /** Angriffsziel (Schiff), dessen Position verfolgt wird, solange es gesehen wird */
+  targetShip: string | null;
+  launchedRound: number;
+  /** Runden in der Luft (Treibstoff) */
+  aloft: number;
+  /** Jäger: verbleibende Patrouillenrunden */
+  patrolLeft: number;
+}
+
+/** Rauchwolke (Rauchschirm eines Zerstörers). */
+export interface SmokeCloud {
+  id: string;
+  owner: PlayerId;
+  x: number;
+  y: number;
+  radius: number;
+  /** Alter in Runden */
+  age: number;
+}
+
+/** Letzte bekannte Position eines gegnerischen Schiffs (Nebel des Krieges). */
+export interface Contact {
+  player: PlayerId;
+  shipId: string;
+  x: number;
+  y: number;
+  heading: number;
+  round: number;
+}
 
 /** Abteilungen für Wassereinbruch: Bug/Mitte/Heck × Backbord/Steuerbord. */
 export type Compartment = 'bowP' | 'bowS' | 'midP' | 'midS' | 'sternP' | 'sternS';
@@ -163,7 +234,15 @@ export interface ImpactMarker {
   shooter: string;
 }
 
+export type TimeOfDay = 'dawn' | 'day' | 'dusk' | 'night';
+
 export interface WeatherState {
+  /** Tageszeit (bleibt während der Partie gleich: eine Runde ist eine Minute) */
+  time: TimeOfDay;
+  /** Nebel 0 … 1 */
+  fog: number;
+  /** Regen 0 … 1 */
+  rain: number;
   /** Richtung, AUS der der Wind weht (Radiant, 0 = Nord) */
   windFrom: number;
   /** Windgeschwindigkeit m/s */
@@ -182,9 +261,15 @@ export interface LogEntry {
   roundEnd?: boolean;
 }
 
+export type WeatherPreset = 'random' | 'clear' | 'overcast' | 'rain' | 'fog' | 'storm';
+
 export interface GameOptions {
   /** 0 = kein Rundenlimit */
   roundLimit: number;
+  /** Nebel des Krieges: Gegner nur in Sichtweite sichtbar (Standard: an) */
+  fogOfWar?: boolean;
+  weather?: WeatherPreset;
+  time?: TimeOfDay | 'random';
 }
 
 export interface GameState {
@@ -204,6 +289,9 @@ export interface GameState {
   torpedoes: TorpedoState[];
   /** Ereignisse des letzten Rundenendes */
   lastRoundEvents: RoundEvent[];
+  smoke: SmokeCloud[];
+  contacts: Contact[];
+  squadrons: SquadronState[];
   /** Gewinner (Spieler-ID) oder null bei Unentschieden; nur in Phase gameOver gesetzt */
   winner: PlayerId | null;
   /** Fortlaufender Zähler für eindeutige IDs */
