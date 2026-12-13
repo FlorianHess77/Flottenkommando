@@ -62,6 +62,7 @@ export class GameScreen implements Screen {
   private readonly bottom = el('div', { class: 'hud-bar' });
   private readonly topRight: HTMLElement;
   private overlay: HTMLElement | null = null;
+  private readonly tools = el('span', { class: 'row' });
   private toastBox = el('div', { class: 'col', style: 'position:absolute;top:calc(var(--safe-t) + 56px);left:50%;transform:translateX(-50%);align-items:center;pointer-events:none' });
   private saveTimer = 0;
   private firePanel: FirePanel | null = null;
@@ -77,7 +78,8 @@ export class GameScreen implements Screen {
     this.world.sync(state);
     this.effects = new Effects(engine, this.root);
     this.topRight = el('div', { class: 'hud-top-right row' },
-      button('Karte', () => this.engine.rig.toggleOverview(), 'small'),
+      this.tools,
+      button('Karte', () => { this.firePanel?.closeScope(); this.engine.rig.toggleOverview(); }, 'small'),
       button('☰', () => this.openPauseMenu(), 'small'));
     this.root.append(
       el('div', { class: 'hud-top-left' }, this.status),
@@ -743,6 +745,8 @@ export class GameScreen implements Screen {
       endTurn: () => this.finishTurn(),
       gameOver: () => this.showGameOver(),
       setStatus: (t) => this.renderStatus(t),
+      hudRoot: this.root,
+      tools: this.tools,
     });
   }
 

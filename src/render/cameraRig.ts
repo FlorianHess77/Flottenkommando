@@ -1,6 +1,21 @@
 import * as THREE from 'three';
 import { MAP_HALF, clamp } from '../core/units';
 
+export interface Scope {
+  /** Augpunkt (Welt) – wird vom Aufrufer pro Frame nachgeführt */
+  eye: THREE.Vector3;
+  bearing: number;
+  /** Neigung (rad, + = nach oben) */
+  pitch: number;
+  zoom: number;
+  shownZoom: number;
+}
+
+/** Vertikales Sichtfeld bei Vergrößerung 1 (Grad). */
+export const SCOPE_BASE_FOV = 50;
+export const SCOPE_MIN_ZOOM = 4;
+export const SCOPE_MAX_ZOOM = 24;
+
 /**
  * Orbit-Kamera mit Touch-Steuerung:
  * - Ein Finger wischen: drehen (Azimut/Neigung)
@@ -33,6 +48,13 @@ export class CameraRig {
   /** Wird aufgerufen, wenn der Nutzer die Kamera manuell verschiebt (Folgen beenden). */
   onManualPan: (() => void) | null = null;
   enabled = true;
+  /**
+   * Fernglas: Kamera sitzt auf der Brücke und blickt in Richtung `bearing`
+   * (Spielwinkel, 0 = Nord, im Uhrzeigersinn). Wischen schwenkt, Pinch zoomt.
+   */
+  scope: Scope | null = null;
+  /** Wird beim Schwenken des Fernglases mit der neuen Seitenrichtung aufgerufen. */
+  onScopeTurn: ((bearing: number) => void) | null = null;
 
   private readonly pointers = new Map<number, { x: number; y: number; startX: number; startY: number; t: number }>();
   private lastPinch = 0;
@@ -104,6 +126,14 @@ export class CameraRig {
   }
 
   update(dt: number, groundHeight = 0): void {
+    if (this.scope) {
+      this.updateScope(dt);
+      return;
+    }
+    if (this.camera.fov !== 50) {
+      this.camera.fov = 50;
+      this.camera.updateProjectionMatrix();
+    }
     if (this.follow) this.goalTarget.copy(this.follow);
     const k = 1 - Math.exp(-dt * this.rate);
     this.yaw += (this.goalYaw - this.yaw) * k;
@@ -125,6 +155,50 @@ export class CameraRig {
       this.camera.near = near;
       this.camera.updateProjectionMatrix();
     }
+  }
+
+  private updateScope(dt: number): void {
+    const s = this.scope!;
+    const k = 1 - Math.exp(-dt * 10);
+    s.shownZoom += (s.zoom - s.shownZoom) * k;
+    const fov = SCOPE_BASE_FOV / s.shownZoom;
+    if (Math.abs(this.camera.fov - fov) > 1e-4) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    if (this.camera.near !== 1) {
+      this.camera.near = 1;
+      this.camera.updateProjectionMatrix();
+    }
+    const dir = new THREE.Vector3(Math.sin(s.bearing), 0, -Math.cos(s.bearing));
+    this.camera.position.copy(s.eye);
+    const look = s.eye.clone().addScaledVector(dir, 1000);
+    look.y += Math.tan(s.pitch) * 1000;
+    this.camera.up.set(0, 1, 0);
+    this.camera.lookAt(look);
+    // Meer, Sonnenschatten usw. auf einen Punkt voraus ausrichten
+    this.target.copy(s.eye).addScaledVector(dir, 1500).setY(0);
+  }
+
+  /** Fernglas-Zoom ändern (Faktor). */
+  scopeZoomBy(f: number): void {
+    if (!this.scope) return;
+    this.scope.zoom = clamp(this.scope.zoom * f, SCOPE_MIN_ZOOM, SCOPE_MAX_ZOOM);
+  }
+
+  /** Horizontales Sichtfeld des Fernglases (Radiant). */
+  get scopeHorizontalFov(): number {
+    const vf = (this.camera.fov * Math.PI) / 180;
+    return 2 * Math.atan(Math.tan(vf / 2) * this.camera.aspect);
+  }
+
+  private scopeDrag(dx: number, dy: number): void {
+    const s = this.scope!;
+    const h = this.element.clientHeight || 1;
+    const radPerPx = ((SCOPE_BASE_FOV / s.shownZoom) * Math.PI / 180) / h;
+    s.bearing -= dx * radPerPx;
+    s.pitch = clamp(s.pitch + dy * radPerPx, -0.06, 0.05);
+    this.onScopeTurn?.(s.bearing);
   }
 
   // ---- Eingabe ---------------------------------------------------------------
@@ -150,6 +224,16 @@ export class CameraRig {
     p.y = e.clientY;
     if (Math.hypot(p.x - p.startX, p.y - p.startY) > 8) this.moved = true;
     const h = this.element.clientHeight || 1;
+    if (this.scope) {
+      if (this.pointers.size === 1) this.scopeDrag(dx, dy);
+      else if (this.pointers.size === 2) {
+        const [a, b] = this.twoPointers();
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (this.lastPinch > 0) this.scopeZoomBy(d / Math.max(this.lastPinch, 1));
+        this.lastPinch = d;
+      }
+      return;
+    }
     if (this.pointers.size === 1) {
       if (e.pointerType === 'mouse' && (e.buttons & 2) !== 0) {
         this.pan(dx, dy);
@@ -194,6 +278,10 @@ export class CameraRig {
   private readonly onWheel = (e: WheelEvent): void => {
     if (!this.enabled) return;
     e.preventDefault();
+    if (this.scope) {
+      this.scopeZoomBy(Math.exp(-e.deltaY * 0.0015));
+      return;
+    }
     this.zoomBy(Math.exp(e.deltaY * 0.0012));
   };
 

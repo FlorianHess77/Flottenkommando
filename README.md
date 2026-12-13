@@ -93,7 +93,10 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    ↘/↙ Schlagseite, ⚙ Maschinenleistung, „Ruder!“ (blockiert), ✕ zerstörte Lafetten. **🔧** öffnet
    den Schadensbericht mit Seitenriss und Draufsicht des Schiffs: Wasser in den Abteilungen,
    Brände, Trefferlöcher, zerstörte Türme, Maschine, Ruder und Schlagseite auf einen Blick. Dort wählst du den **Schwerpunkt der Schadenskontrolle**: Ausgewogen,
-   Brände, Lecks oder Reparatur.
+   Brände, Lecks oder Reparatur. Der Bericht zeigt **alle Treffer** der Partie als Symbole im
+   Seitenriss und in der Draufsicht (Granate, Bombe, Torpedo, Wasserbombe, Kollision; die der
+   letzten Runde gelb umrandet) und darunter die aufklappbare Liste „Alle Treffer“ mit Runde,
+   Waffe, Ort, Wirkung, Schaden und Schütze.
 8. **Wetter und Sicht:** Beim Einrichten der Partie wählst du Wetter (Klar, Bewölkt, Regen, Nebel,
    Sturm oder Zufall), Tageszeit (Morgengrauen, Tag, Abenddämmerung, Nacht oder Zufall) und ob der
    **Nebel des Krieges** gilt (Standard: an). Dann siehst du Gegner nur in Sichtweite deiner Schiffe
@@ -138,6 +141,7 @@ kommt dann der Übergabebildschirm.
 | Tippen auf eigenes Schiff | Schiff auswählen |
 | Tippen aufs Wasser (Planung) | Zielkurs auf diesen Punkt |
 | Doppeltipp auf ein Schiff | Kamera fokussiert das Schiff |
+| **🔭 Fernglas** (Feuerphase) | Blick von der Brücke in Zielrichtung: wischen schwenkt (die Geschütze bzw. Torpedorohre folgen), zwei Finger / Mausrad zoomen (4–24×), Tippen auf ein Schiff zielt darauf |
 | **Karte** | Übersichtskarte von oben (Norden oben, 1-km-Gitter) |
 | **☰** / Android-Zurück-Taste | Pausenmenü (Einstellungen, Hauptmenü) |
 
@@ -386,6 +390,9 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   Position), Salven mit Einschlägen, Torpedostarts, Wasserbomben und die Ereignisse des
   Rundenendes (gerundet, rund 1,5 kB je Runde). Er steckt im Spielstand (Version 7); ältere
   Spielstände bekommen einen leeren Verlauf.
+- Trefferprotokoll: Jedes Schiff speichert seine Treffer (höchstens 400, Koordinaten auf 0,1 m
+  gerundet) im Spielstand (Version 8). Bei älteren Spielständen werden die vorhandenen
+  Trefferlöcher als Treffer „Runde 0“ übernommen.
 - Das Video enthält nur die 3D-Szene (ohne Bedienleisten). Format WebM (VP9/VP8), 30 Bilder/s;
   Chrome auf Android kann es teilen oder speichern.
 - Ton: komplett mit Web Audio synthetisiert (Rauschen und Oszillatoren, keine Audiodateien):
@@ -408,6 +415,22 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 - Schiffe sind zur Laufzeit erzeugte Low-Poly-Modelle mit Vertexfarben: ein Draw Call für den
   Rumpf, dazu je einer pro drehbarem Turm. Das hält die Last auch auf schwächeren
   Android-Geräten gering.
+- Detailstufe der Schiffe (rund 1.300 Dreiecke beim U-Boot bis 5.600 beim Schweren Kreuzer):
+  Rumpf mit Sprung, ausfallendem Steven, Back, Wasserpass, Bullaugen, Reling, Ankerklüsen;
+  Aufbauten mit Fensterbändern, Brückennocken und Feuerleitständen; schräg gestellte ovale
+  Schornsteine mit Kappe und Spielerfarbband; Dreibeinmasten mit Rah, Krähennest und Radar;
+  Flak, Beiboote, Kräne, Bordflugzeuge mit Katapult, Scheinwerfer; Türme mit Barbette,
+  geneigter Front, Entfernungsmesser-Ohren (ab 200 mm) und Rohren mit Mündung. Träger mit
+  Hangaröffnungen, Decksmarkierungen, Aufzügen, Insel und abgestellten Flugzeugen. Die unteren
+  Teile senkrechter Flächen werden leicht abgedunkelt (einfache Umgebungsverdeckung in den
+  Vertexfarben), das gibt Tiefe ohne Schatten.
+- Fernglas: eigene Kamerastellung in Augenhöhe der Brücke (Zerstörer 13 m bis Schlachtschiff
+  30 m), Sichtfeld 50°/Zoom. Das eigene Schiff wird dabei ausgeblendet, damit die Aufbauten nicht
+  im Bild stehen. Die Strichplatte ist in Strich (1/1000 rad) geteilt; damit lassen sich Ziele
+  auch ohne Zielhilfe vermessen. Der Entfernungsmesser zeigt das sichtbare Schiff im Fadenkreuz
+  auf 50 m gerundet – das entspricht den optischen Entfernungsmessern der Zeit und verrät nichts,
+  was man nicht ohnehin sieht. Mit eingeschalteter Granatenkamera schließt sich das Fernglas beim
+  Feuern; ohne sie beobachtet man die Einschläge im Glas.
 - Qualitätsstufen ändern Pixeldichte (1 / 1,5 / 2), Antialiasing, Feinheit des Meeresgitters und
   die Kräuselwellen.
 - Keine Schatten (zu teuer auf Mittelklasse-Handys).

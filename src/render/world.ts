@@ -382,6 +382,12 @@ export class WorldView {
     return e ? e.view.position.clone() : null;
   }
 
+  /** Schiff wird gerade gezeigt (nicht versenkt, nicht außer Sicht). */
+  isShown(id: string): boolean {
+    const e = this.entries.get(id);
+    return !!e && !e.hidden && !e.ship.sunk;
+  }
+
   displayMotion(id: string): MotionState | null {
     return this.entries.get(id)?.display ?? null;
   }
@@ -424,6 +430,8 @@ export class WorldView {
 
   /** Schiffe, die (z. B. in der Zwischensequenz) für alle sichtbar gezeigt werden */
   readonly revealed = new Set<string>();
+  /** Eigenes Schiff im Fernglas-Modus ausblenden (sonst steht der Aufbau im Bild) */
+  scopeShip: string | null = null;
 
   update(dt: number, state: GameState, viewer: PlayerId | null): void {
     if (this.anim) {
@@ -449,7 +457,7 @@ export class WorldView {
       }
       v.wake.mesh.visible = true;
       // Wieder sichtbar (war außer Sicht): Modell einblenden, sofern es nicht schon versunken ist
-      if (e.sinking === null) v.model.root.visible = true;
+      if (e.sinking === null) v.model.root.visible = id !== this.scopeShip;
       if (isSubmarine(e.ship)) this.updateSubmarine(e, dt, state, viewer);
       if (e.sinking !== null) {
         e.sinking += dt;

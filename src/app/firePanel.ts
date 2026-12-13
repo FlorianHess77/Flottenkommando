@@ -22,6 +22,7 @@ import type { Effects } from '../render/effects';
 import { SalvoAnimation } from '../render/shellAnimation';
 import type { Settings } from '../platform/settings';
 import { button, el, repeatButton } from '../ui/dom';
+import { Binoculars } from './binoculars';
 
 export interface FirePanelDeps {
   engine: Engine;
@@ -45,6 +46,10 @@ export interface FirePanelDeps {
   setStatus: (text: string) => void;
   /** Einschlagmarkierungen, die (noch) nicht gezeigt werden. */
   setHiddenImpacts: (keys: ReadonlySet<string>) => void;
+  /** Ebene für Vollbild-Einblendungen (Fernglas) unter dem HUD */
+  hudRoot: HTMLElement;
+  /** Platz für den Fernglas-Knopf (oben rechts) */
+  tools: HTMLElement;
 }
 
 export function impactKey(m: { x: number; y: number; round: number }): string {
@@ -76,6 +81,7 @@ export class FirePanel {
   private salvo: SalvoAnimation | null = null;
   private readonly valueEls = { bearing: el('span'), elevation: el('span'), range: el('div', { class: 'rudder-value', style: 'min-width:120px' }) };
   private rangeCache = { key: '', range: 0 };
+  private scope: Binoculars | null = null;
 
   constructor(private readonly d: FirePanelDeps) {
     this.ensureGroup();
@@ -153,7 +159,8 @@ export class FirePanel {
 
   private render(): void {
     const ship = this.ship();
-    this.d.left.replaceChildren(ship ? this.d.infoPanel(ship) : el('div'));
+    this.d.left.replaceChildren(ship && !this.scope ? this.d.infoPanel(ship) : el('div'));
+    this.d.tools.replaceChildren(ship ? button(this.scope ? 'Fernglas ✕' : '🔭 Fernglas', () => this.toggleScope(), `small ${this.scope ? 'active' : ''}`) : '');
     if (this.salvo) return;
     this.d.action.replaceChildren(el('div', { class: 'col', style: 'align-items:flex-end' },
       button('Zug beenden ✓', () => this.d.endTurn(), 'small'),
@@ -293,6 +300,7 @@ export class FirePanel {
     const st = torpedoStatus(ship, aim.bearing)!;
     const count = Math.max(1, Math.min(aim.count, Math.max(1, st.tubesReady), Math.max(1, st.ammo)));
     this.torpEls.bearing.textContent = `${bearingText(aim.bearing)}°`;
+    this.scope?.setBearing(aim.bearing);
     this.torpEls.spread.textContent = `${Math.round(aim.spread / DEG)}°`;
     this.torpEls.count.textContent = `${count}×`;
     this.torpEls.status.textContent = ws0(ship) ? 'Abgefeuert – laufen im Rundenende.' : st.blocked ?? `${st.tubesReady}/${st.tubesTotal} Rohre schwenkbar`;
@@ -477,7 +485,10 @@ export class FirePanel {
     this.valueEls.range.replaceChildren(...lines.map((l) => el('div', { text: l })));
     // Richtungslinie mit fester Länge – unabhängig von Geschütz und Rohrerhöhung
     const len = AIM_LINE_LENGTH;
-    this.d.world.setAimLine({ x: ship.motion.x, y: ship.motion.y }, aim.bearing, len, len);
+    if (this.scope) {
+      this.scope.setBearing(aim.bearing);
+      this.d.world.setAimLine(null, 0, 0, 0);
+    } else this.d.world.setAimLine({ x: ship.motion.x, y: ship.motion.y }, aim.bearing, len, len);
     this.d.world.setCrosshair(assist ? this.predictImpact(ship, gun, aim) : null);
   }
 
@@ -515,6 +526,9 @@ export class FirePanel {
   selectShip(_id: string): void {
     if (this.salvo) return;
     this.ensureGroup();
+    const ship = this.ship();
+    if (this.scope && ship) this.scope.setShip(ship);
+    else if (this.scope) this.closeScope();
     this.render();
   }
 
@@ -581,6 +595,8 @@ export class FirePanel {
     if (this.special === 'torpedo') { this.launchTorpedoes(ship); return; }
     if (this.special === 'depthCharge') { this.dropCharges(ship); return; }
     if (this.special === 'air') { this.launchAir(ship); return; }
+    // Mit Granatenkamera das Fernglas schließen, sonst die Einschläge darin beobachten
+    if (this.scope && this.d.settings().shellCamera) this.closeScope();
     let result;
     try {
       result = fireSalvo(this.d.getState(), ship.id, this.group);
@@ -628,6 +644,7 @@ export class FirePanel {
         return;
       }
       // Kamera zurück zum eigenen Schiff
+      if (this.scope) { this.d.setStatus('Feuer'); this.render(); return; }
       const pos = this.d.world.positionOf(ship.id);
       if (pos) this.d.engine.rig.focus(pos, Math.max(450, SHIP_CLASSES[ship.classId].length * 3.2));
       this.d.setStatus('Feuer');
@@ -635,14 +652,65 @@ export class FirePanel {
     });
   }
 
+  // ---- Fernglas ---------------------------------------------------------------
+
+  private scopeBearing(ship: ShipState): number {
+    if (this.special === 'torpedo' && ship.torpedoAim) return ship.torpedoAim.bearing;
+    if (!this.special && ship.aim[this.group]) return ship.aim[this.group]!.bearing;
+    if (this.special === 'air' && this.airTarget) return Math.atan2(this.airTarget.x - ship.motion.x, this.airTarget.y - ship.motion.y);
+    return ship.motion.heading;
+  }
+
+  private toggleScope(): void {
+    if (this.scope) {
+      this.closeScope();
+      const ship = this.ship();
+      const pos = ship ? this.d.world.positionOf(ship.id) : null;
+      if (ship && pos) this.d.engine.rig.focus(pos, Math.max(450, SHIP_CLASSES[ship.classId].length * 3.2));
+    } else {
+      const ship = this.ship();
+      if (!ship) return;
+      this.d.hint('binoculars');
+      this.scope = new Binoculars(this.d.engine, this.d.world, ship, this.scopeBearing(ship), this.d.hudRoot);
+      this.d.engine.rig.onScopeTurn = (b) => this.scopeTurn(b);
+    }
+    this.render();
+  }
+
+  /** Fernglas geschwenkt: Geschütze bzw. Torpedorohre folgen der Peilung. */
+  private scopeTurn(b: number): void {
+    if (this.salvo) return;
+    const ship = this.ship();
+    if (!ship) return;
+    if (this.special === 'torpedo') {
+      if (!ws0(ship)) this.changeTorpedo({ bearing: wrapAngle(b) });
+    } else if (!this.special && this.aim()) {
+      this.target = null;
+      this.changeAim({ bearing: wrapAngle(b) });
+    }
+  }
+
+  /** Fernglas schließen (z. B. für die Kartenansicht). */
+  closeScope(): void {
+    if (!this.scope) return;
+    this.scope.dispose();
+    this.scope = null;
+    this.d.engine.rig.onScopeTurn = null;
+    if (!this.salvo) this.render();
+  }
+
   update(dt: number): void {
     this.salvo?.update(dt);
+    this.scope?.update(this.d.getState());
     const ship = this.ship();
     const aim = this.aim();
     if (ship && aim && !this.special) this.d.world.aimTurrets(ship.id, this.group, aim.bearing, aim.elevation);
   }
 
   dispose(): void {
+    this.scope?.dispose();
+    this.scope = null;
+    this.d.engine.rig.onScopeTurn = null;
     this.salvo?.finish();
     for (const t of this.dcTimers) window.clearTimeout(t);
     this.d.world.releaseSinking();
@@ -651,6 +719,7 @@ export class FirePanel {
     this.d.world.setAimLine(null, 0, 0, 0);
     this.d.world.setCrosshair(null);
     this.d.left.replaceChildren();
+    this.d.tools.replaceChildren();
     this.d.right.replaceChildren();
     this.d.action.replaceChildren();
     this.d.bottom.replaceChildren();
