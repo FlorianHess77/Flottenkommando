@@ -110,6 +110,23 @@ export class WorldView {
     }
   }
 
+  /** Versenkte Schiffe, deren Sinken erst beim Granateneinschlag beginnen soll. */
+  private readonly deferredSink = new Set<string>();
+
+  deferSinking(ids: Iterable<string>): void {
+    for (const id of ids) this.deferredSink.add(id);
+  }
+
+  /** Startet das zurückgehaltene Sinken (bzw. alle, ohne Argument). */
+  releaseSinking(id?: string): void {
+    const ids = id === undefined ? [...this.deferredSink] : [id];
+    for (const i of ids) {
+      this.deferredSink.delete(i);
+      const e = this.entries.get(i);
+      if (e && e.ship.sunk && e.sinking === null) e.sinking = 0;
+    }
+  }
+
   /** Übernimmt den Zustand (ohne laufende Animation zu stören). */
   sync(state: GameState): void {
     const seen = new Set<string>();
@@ -125,7 +142,7 @@ export class WorldView {
       }
       e.ship = ship;
       if (!this.anim || !this.anim.paths[ship.id]) e.display = { ...ship.motion };
-      if (ship.sunk && e.sinking === null) e.sinking = 0;
+      if (ship.sunk && e.sinking === null && !this.deferredSink.has(ship.id)) e.sinking = 0;
     }
     for (const [id, e] of this.entries) {
       if (!seen.has(id)) {

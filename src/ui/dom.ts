@@ -47,7 +47,15 @@ export function repeatButton(label: string, fn: () => void, cls = 'small'): HTML
     e.stopPropagation();
     fn();
     stop();
-    timer = window.setTimeout(() => { interval = window.setInterval(fn, 70); }, 380);
+    let n = 0;
+    // Lange gehalten wird es schneller: nach ~1,4 s doppelt, nach ~2,8 s vierfach.
+    timer = window.setTimeout(() => {
+      interval = window.setInterval(() => {
+        n++;
+        const reps = n > 40 ? 4 : n > 20 ? 2 : 1;
+        for (let i = 0; i < reps; i++) fn();
+      }, 70);
+    }, 380);
   });
   b.addEventListener('pointerup', stop);
   b.addEventListener('pointerleave', stop);

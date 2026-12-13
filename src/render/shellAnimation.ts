@@ -54,6 +54,8 @@ export interface SalvoAnimationOptions {
   shipName: (id: string) => string;
   /** Wurde das Schiff durch diese Salve versenkt? */
   sunk: Set<string>;
+  /** Wird beim Einschlag jeder Granate aufgerufen (Index in der Ergebnisliste). */
+  onImpact?: (index: number, shell: ShellResult) => void;
 }
 
 /**
@@ -156,6 +158,7 @@ export class SalvoAnimation {
 
   private impact(s: FlyingShell): void {
     s.done = true;
+    this.opts.onImpact?.(this.shells.indexOf(s), s.result);
     s.sprite.visible = false;
     s.trail.visible = false;
     const r = s.result;

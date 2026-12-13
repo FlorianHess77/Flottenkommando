@@ -7,7 +7,7 @@ import {
 } from '../core/ballistics';
 import { RuleError } from '../core/turn';
 import { windVector, type AimState, type GameState, type GunGroupId, type ShipState } from '../core/state';
-import { DEG, headingToDegrees, wrapAngle } from '../core/units';
+import { DEG, wrapAngle } from '../core/units';
 import type { Engine } from '../render/engine';
 import type { WorldView } from '../render/world';
 import type { Effects } from '../render/effects';
@@ -33,6 +33,19 @@ export interface FirePanelDeps {
   endTurn: () => void;
   gameOver: () => void;
   setStatus: (text: string) => void;
+  /** Einschlagmarkierungen, die (noch) nicht gezeigt werden. */
+  setHiddenImpacts: (keys: ReadonlySet<string>) => void;
+}
+
+export function impactKey(m: { x: number; y: number; round: number }): string {
+  return `${m.round}|${m.x.toFixed(2)}|${m.y.toFixed(2)}`;
+}
+
+/** Seitenrichtung mit einer Nachkommastelle, z. B. „047.3“. */
+function bearingText(b: number): string {
+  let d = Math.round(((b / DEG) % 360 + 360) % 360 * 10) / 10;
+  if (d >= 360) d -= 360;
+  return d.toFixed(1).padStart(5, '0');
 }
 
 const maxRangeCache = new Map<GunSpec, number>();
@@ -129,17 +142,17 @@ export class FirePanel {
     const assist = this.d.settings().aimAssist;
     this.d.bottom.replaceChildren(el('div', { class: 'panel rudder-panel', style: 'gap:4px;flex-wrap:wrap;justify-content:center' },
       el('span', { class: 'label', text: 'Seite' }),
-      repeatButton('«', () => this.changeAim({ bearing: this.aim()!.bearing - 5 * DEG })),
-      repeatButton('‹', () => this.changeAim({ bearing: this.aim()!.bearing - 0.5 * DEG })),
+      repeatButton('«', () => this.changeAim({ bearing: this.aim()!.bearing - 1 * DEG })),
+      repeatButton('‹', () => this.changeAim({ bearing: this.aim()!.bearing - 0.1 * DEG })),
       el('div', { class: 'rudder-value', style: 'min-width:54px' }, this.valueEls.bearing),
-      repeatButton('›', () => this.changeAim({ bearing: this.aim()!.bearing + 0.5 * DEG })),
-      repeatButton('»', () => this.changeAim({ bearing: this.aim()!.bearing + 5 * DEG })),
+      repeatButton('›', () => this.changeAim({ bearing: this.aim()!.bearing + 0.1 * DEG })),
+      repeatButton('»', () => this.changeAim({ bearing: this.aim()!.bearing + 1 * DEG })),
       el('span', { class: 'label', style: 'margin-left:6px', text: 'Höhe' }),
-      repeatButton('«', () => this.changeAim({ elevation: this.aim()!.elevation - 1 * DEG })),
-      repeatButton('‹', () => this.changeAim({ elevation: this.aim()!.elevation - 0.1 * DEG })),
+      repeatButton('«', () => this.changeAim({ elevation: this.aim()!.elevation - 0.5 * DEG })),
+      repeatButton('‹', () => this.changeAim({ elevation: this.aim()!.elevation - 0.02 * DEG })),
       el('div', { class: 'rudder-value', style: 'min-width:54px' }, this.valueEls.elevation),
-      repeatButton('›', () => this.changeAim({ elevation: this.aim()!.elevation + 0.1 * DEG })),
-      repeatButton('»', () => this.changeAim({ elevation: this.aim()!.elevation + 1 * DEG })),
+      repeatButton('›', () => this.changeAim({ elevation: this.aim()!.elevation + 0.02 * DEG })),
+      repeatButton('»', () => this.changeAim({ elevation: this.aim()!.elevation + 0.5 * DEG })),
       this.valueEls.range,
       assist && this.target ? button('Auf Ziel', () => this.autoElevation(), 'small primary') : null));
     this.refreshValues();
@@ -150,18 +163,18 @@ export class FirePanel {
     const aim = this.aim();
     if (!ship || !aim) return;
     const gun = gunSpec(ship, this.group)!;
-    this.valueEls.bearing.textContent = `${headingToDegrees(aim.bearing).toString().padStart(3, '0')}°`;
-    this.valueEls.elevation.textContent = `${(aim.elevation / DEG).toFixed(1)}°`;
+    this.valueEls.bearing.textContent = `${bearingText(aim.bearing)}°`;
+    this.valueEls.elevation.textContent = `${(aim.elevation / DEG).toFixed(2)}°`;
     const key = `${ship.classId}|${this.group}|${aim.elevation.toFixed(5)}`;
     if (this.rangeCache.key !== key) {
       this.rangeCache = { key, range: rangeForElevation(gun, aim.elevation, NO_WIND, 0, this.muzzleHeight(ship)) };
     }
     const r = this.rangeCache.range;
     const tgt = this.target ? this.d.getState().ships.find((s) => s.id === this.target && !s.sunk) : null;
-    const lines = [`Schussweite ≈ ${(r / 1000).toFixed(2)} km`];
+    const lines = [`Schussweite ≈ ${(r / 1000).toFixed(3)} km`];
     if (tgt) {
       const dist = Math.hypot(tgt.motion.x - ship.motion.x, tgt.motion.y - ship.motion.y);
-      lines.push(`Ziel ${tgt.name}: ${(dist / 1000).toFixed(2)} km`);
+      lines.push(`Ziel ${tgt.name}: ${(dist / 1000).toFixed(3)} km`);
     }
     this.valueEls.range.replaceChildren(...lines.map((l) => el('div', { text: l })));
     this.d.world.setAimLine({ x: ship.motion.x, y: ship.motion.y }, aim.bearing, Math.min(r, cachedMaxRange(gun)), cachedMaxRange(gun));
@@ -237,6 +250,12 @@ export class FirePanel {
       else throw e;
       return;
     }
+    // Einschläge und Sinken erst zeigen, wenn die jeweilige Granate ankommt
+    const newImpacts = result.state.impacts.slice(-result.shells.length);
+    const hidden = new Set(newImpacts.map(impactKey));
+    const pendingSink = new Set(result.sunk);
+    this.d.setHiddenImpacts(hidden);
+    this.d.world.deferSinking(pendingSink);
     this.d.commit(result.state, true);
     const names = new Map(result.state.ships.map((s) => [s.id, s.name]));
     this.d.world.setAimLine(null, 0, 0, 0);
@@ -248,10 +267,18 @@ export class FirePanel {
       followCamera: this.d.settings().shellCamera,
       shipName: (id) => names.get(id) ?? 'Schiff',
       sunk: new Set(result.sunk),
+      onImpact: (i, shell) => {
+        const m = newImpacts[i];
+        if (m) hidden.delete(impactKey(m));
+        this.d.setHiddenImpacts(hidden);
+        if (shell.hit && pendingSink.delete(shell.hit.shipId)) this.d.world.releaseSinking(shell.hit.shipId);
+      },
     });
     this.d.action.replaceChildren(button('Überspringen ⏭', () => this.salvo?.finish(), 'big-action'));
     void this.salvo.finished.then(() => {
       this.salvo = null;
+      this.d.setHiddenImpacts(new Set());
+      this.d.world.releaseSinking();
       const hits = result.shells.filter((s) => s.hit).length;
       if (hits === 0) this.d.toast(`${result.shells.length} Granaten – kein Treffer`);
       if (this.d.getState().phase === 'gameOver') {

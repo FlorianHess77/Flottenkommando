@@ -12,7 +12,7 @@ import { Effects } from '../render/effects';
 import { toWorld } from '../render/shipView';
 import { button, el, repeatButton } from '../ui/dom';
 import type { Screen } from './screen';
-import { FirePanel } from './firePanel';
+import { FirePanel, impactKey } from './firePanel';
 import type { Settings } from '../platform/settings';
 
 export interface GameScreenDeps {
@@ -76,6 +76,8 @@ export class GameScreen implements Screen {
 
   // ---- Zustand & Speichern --------------------------------------------------
 
+  private hiddenImpacts: ReadonlySet<string> = new Set();
+
   private commit(next: GameState, immediate = true): void {
     this.state = next;
     this.world.sync(next);
@@ -95,7 +97,7 @@ export class GameScreen implements Screen {
       return;
     }
     const me = this.me;
-    this.world.setImpactMarkers(this.state.impacts.filter((m) => m.owner === me)
+    this.world.setImpactMarkers(this.state.impacts.filter((m) => m.owner === me && !this.hiddenImpacts.has(impactKey(m)))
       .map((m) => ({ x: m.x, y: m.y, hit: m.hit, recent: m.round === this.state.round })));
   }
 
@@ -342,6 +344,10 @@ export class GameScreen implements Screen {
       effects: this.effects,
       getState: () => this.state,
       commit: (s, immediate) => this.commit(s, immediate ?? true),
+      setHiddenImpacts: (keys) => {
+        this.hiddenImpacts = keys;
+        this.refreshImpactMarkers();
+      },
       selected: () => this.selected,
       select: (id) => this.select(id, true),
       settings: this.deps.settings,

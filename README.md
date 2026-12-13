@@ -46,13 +46,14 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
 4. **Ausführen ▶:** Alle eigenen Schiffe fahren gleichzeitig. Die Animation dauert etwa 9 Sekunden
    und lässt sich überspringen. Bei Kollisionen erhalten beide Schiffe Schaden.
 5. **Feuer:** Rechts eine Waffengruppe wählen (Haupt-/Mittelartillerie) und die Munition
-   (**AP** = Panzergranate, **HE** = Sprenggranate). Unten **Seite** (Richtung, ±5° / ±0,5°) und
-   **Höhe** (Rohrerhöhung, ±1° / ±0,1°) einstellen; die Knöpfe lassen sich gedrückt halten. Die
+   (**AP** = Panzergranate, **HE** = Sprenggranate). Unten **Seite** (Richtung, ±1° / ±0,1°) und
+   **Höhe** (Rohrerhöhung, ±0,5° / ±0,02°) einstellen; die Knöpfe lassen sich gedrückt halten
+   und werden dabei schneller. Die
    weiße Linie zeigt die Schussrichtung, darunter steht die errechnete Schussweite. Antippen
    eines Gegners richtet die Seite auf ihn aus. **FEUER!** schießt eine Salve; die Kamera folgt den
    Granaten (überspringbar). Jede Gruppe hat pro Zug eine begrenzte Zahl Salven. Die eigenen
    Einschläge bleiben als Markierungen stehen (orange = Treffer, weiß = Fehlschuss), so dass man sich
-   wie bei echtem Einschießen herantasten kann. Dann **Zug beenden ✓**.
+   wie bei echtem Einschießen herantasten kann. Sie erscheinen erst, wenn die Granate einschlägt. Dann **Zug beenden ✓**.
 6. Haben alle Spieler gezogen, wird das **Rundenende** aufgelöst (ab Meilenstein 4/5: Torpedos,
    Brände, Wassereinbruch), und Runde +1 beginnt.
 7. **Sieg:** Es gewinnt, wer als Letzter schwimmende Schiffe hat. Mit Rundenlimit gewinnt nach der
