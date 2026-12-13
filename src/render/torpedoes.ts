@@ -43,6 +43,9 @@ export class TorpedoLayer {
   }
 
   /** Läufe der Rundenende-Phase abspielen; `onHit` beim Erreichen eines Treffers. */
+  /** Zwischensequenz: Wiedergabe-Läufe unabhängig von der Sicht des Betrachters zeigen */
+  publicReplay = false;
+
   playRuns(runs: TorpedoRun[], duration: number, onHit: (run: TorpedoRun) => void): Promise<void> {
     this.finishReplay();
     if (runs.length === 0) return Promise.resolve();
@@ -107,7 +110,7 @@ export class TorpedoLayer {
         if (r.done.has(run.id)) continue;
         const x = run.fromX + (run.toX - run.fromX) * f;
         const y = run.fromY + (run.toY - run.fromY) * f;
-        if (viewer !== null && !canSeeTorpedo(state, viewer, { x, y } as TorpedoState) && !canSeeTorpedo(state, viewer, { x: run.fromX, y: run.fromY } as TorpedoState) && run.owner !== viewer) continue;
+        if (!this.publicReplay && viewer !== null && !canSeeTorpedo(state, viewer, { x, y } as TorpedoState) && !canSeeTorpedo(state, viewer, { x: run.fromX, y: run.fromY } as TorpedoState) && run.owner !== viewer) continue;
         if (f >= 1 && run.hit) {
           r.done.add(run.id);
           r.onHit(run);

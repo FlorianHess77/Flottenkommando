@@ -27,14 +27,36 @@ export interface GameSetup {
   options: GameOptions;
 }
 
-/** Punktebudget für den Flottenbau (gleich für alle Spieler). */
-export const FLEET_BUDGET = 1000;
+/** Wählbare Punktebudgets für den Flottenbau (gleich für alle Spieler). */
+export const FLEET_BUDGETS = [800, 1000, 1250, 1500] as const;
+/** Standardbudget */
+export const FLEET_BUDGET = 1250;
+/** Höchstzahl Schiffe je Flotte (Übersicht, Leistung auf dem Handy) */
+export const MAX_FLEET_SIZE = 8;
 
-/** Standardflotte (bis zum Flottenbau in Meilenstein 8). */
+/** Standardflotte: von jeder Gattung etwas (1240 Punkte). */
 export const DEFAULT_FLEET: ShipClassId[] = ['carrier', 'battleship', 'heavyCruiser', 'destroyer', 'submarine'];
+
+/** Vorgefertigte Flotten für den Flottenbau. */
+export const FLEET_PRESETS: { name: string; fleet: ShipClassId[] }[] = [
+  { name: 'Ausgewogen', fleet: DEFAULT_FLEET },
+  { name: 'Schlachtlinie', fleet: ['battleship', 'battleship', 'heavyCruiser', 'destroyer', 'destroyer'] },
+  { name: 'Trägerverband', fleet: ['carrier', 'carrier', 'lightCruiser', 'destroyer', 'destroyer'] },
+  { name: 'Kreuzergeschwader', fleet: ['heavyCruiser', 'heavyCruiser', 'lightCruiser', 'lightCruiser', 'destroyer', 'destroyer'] },
+  { name: 'Wolfsrudel', fleet: ['lightCruiser', 'destroyer', 'destroyer', 'submarine', 'submarine', 'submarine', 'submarine'] },
+  { name: 'Kleiner Verband', fleet: ['heavyCruiser', 'lightCruiser', 'destroyer', 'destroyer', 'submarine'] },
+];
 
 export function fleetCost(fleet: readonly ShipClassId[]): number {
   return fleet.reduce((sum, id) => sum + SHIP_CLASSES[id].points, 0);
+}
+
+/** Prüft eine Flotte; gibt eine Fehlermeldung oder null zurück. */
+export function fleetProblem(fleet: readonly ShipClassId[], budget?: number): string | null {
+  if (fleet.length === 0) return 'Mindestens ein Schiff wählen.';
+  if (fleet.length > MAX_FLEET_SIZE) return `Höchstens ${MAX_FLEET_SIZE} Schiffe.`;
+  if (budget !== undefined && fleetCost(fleet) > budget) return `Budget überschritten (${fleetCost(fleet)} / ${budget}).`;
+  return null;
 }
 
 /** Abstand der Startgruppen vom Kartenrand (Mitte der Formation). */
@@ -61,6 +83,10 @@ export function createGame(setup: GameSetup): GameState {
   if (setup.players.length < 2 || setup.players.length > 4) {
     throw new Error('Es werden 2 bis 4 Spieler benötigt.');
   }
+  for (const p of setup.players) {
+    const problem = fleetProblem(p.fleet, setup.options.budget);
+    if (problem) throw new Error(`${p.name}: ${problem}`);
+  }
   const state: GameState = {
     version: STATE_VERSION,
     seed: setup.seed >>> 0,
@@ -86,6 +112,7 @@ export function createGame(setup: GameSetup): GameState {
     smoke: [],
     contacts: [],
     squadrons: [],
+    history: [],
     winner: null,
     nextId: 1,
   };

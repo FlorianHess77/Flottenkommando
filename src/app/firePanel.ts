@@ -33,6 +33,8 @@ export interface FirePanelDeps {
   select: (id: string) => void;
   settings: () => Settings;
   toast: (t: string) => void;
+  /** Einmaliger Hinweis (Anleitung) */
+  hint: (key: string) => void;
   left: HTMLElement;
   right: HTMLElement;
   action: HTMLElement;
@@ -93,6 +95,7 @@ export class FirePanel {
     const carrier = SHIP_CLASSES[ship.classId].squadrons !== undefined;
     if (this.special === 'air' && !carrier) this.special = null;
     if (!this.special && carrier && !this.gunsPicked) this.special = 'air';
+    if (this.special === 'air' || this.special === 'torpedo') this.d.hint(this.special);
     if (this.special === 'air') {
       const sq = squadronsOf(this.d.getState(), ship.id);
       if (!sq.some((q) => q.id === this.airSel)) {
@@ -104,6 +107,7 @@ export class FirePanel {
     // Getauchtes U-Boot oder Schiff ohne Geschütze: gleich Torpedos
     if (!this.special && (ship.depth > 1 || !GUN_GROUPS.some((g) => gunSpec(ship, g))) && torpedoSpec(ship)) this.special = 'torpedo';
     if (this.special === 'torpedo') {
+      this.d.hint('torpedo');
       if (!ship.torpedoAim) {
         const st = this.d.getState();
         const gunAim = GUN_GROUPS.map((g) => ship.aim[g]).find((a) => a);

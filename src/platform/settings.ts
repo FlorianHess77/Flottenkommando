@@ -7,6 +7,8 @@ export interface Settings {
   quality: Quality;
   shellCamera: boolean;
   tutorialDone: boolean;
+  /** Bereits gezeigte Einsteigerhinweise */
+  hintsSeen: string[];
 }
 
 const KEY = 'flottenkommando.settings.v1';
@@ -17,16 +19,17 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: 'medium',
   shellCamera: true,
   tutorialDone: false,
+  hintsSeen: [],
 };
 
 export function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
+    if (!raw) return { ...DEFAULT_SETTINGS, hintsSeen: [] };
     const parsed = JSON.parse(raw) as Partial<Settings>;
-    return { ...DEFAULT_SETTINGS, ...parsed };
+    return { ...DEFAULT_SETTINGS, ...parsed, hintsSeen: Array.isArray(parsed.hintsSeen) ? parsed.hintsSeen.filter((x) => typeof x === 'string') : [] };
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, hintsSeen: [] };
   }
 }
 

@@ -15,9 +15,11 @@ import { toWorld } from '../render/shipView';
 import { button, el, repeatButton } from '../ui/dom';
 import type { Screen } from './screen';
 import { FirePanel, impactKey } from './firePanel';
+import { HINTS } from '../ui/tutorial';
+import { saveSettings } from '../platform/settings';
 import { isSubmarine, type TorpedoHitEvent } from '../core/underwater';
 import type { DiveOrder } from '../core/kinematics';
-import type { FlightEvent, RoundEvent, TorpedoRunEvent } from '../core/state';
+import type { FlightEvent, PlayerId, RoundEvent, TorpedoRunEvent } from '../core/state';
 import { weatherText } from '../core/weather';
 import { canSee } from '../core/visibility';
 import { SQUADRON_LABEL } from '../core/air';
@@ -29,9 +31,11 @@ export interface GameScreenDeps {
   openSettings: () => void;
   exitToMenu: () => void;
   gameFinished: () => void;
+  /** Video-Rückblick der beendeten Partie öffnen */
+  replay: (state: GameState) => void;
 }
 
-type UiMode = 'handover' | 'plan' | 'animating' | 'fire' | 'over';
+type UiMode = 'handover' | 'plan' | 'animating' | 'fire' | 'over' | 'cutscene';
 
 /** Dauer der Bewegungsanimation (Echtzeit) für eine Spielminute. */
 const MOVE_ANIM_SECONDS = 9;
@@ -66,8 +70,6 @@ export class GameScreen implements Screen {
   private pendingSinks: string[] = [];
   /** Torpedotreffer während der Fahrt, die beim passenden Animationszeitpunkt gezeigt werden */
   private pendingMoveHits: (TorpedoHitEvent & { t: number })[] = [];
-  /** Spieler, denen die Torpedoläufe des letzten Rundenendes schon gezeigt wurden */
-  private replayedRuns = new Set<string>();
 
   constructor(private readonly engine: Engine, ui: HTMLElement, state: GameState, private readonly deps: GameScreenDeps) {
     this.state = state;
@@ -148,6 +150,8 @@ export class GameScreen implements Screen {
     this.clearHud();
     // Meldungen des vorigen Spielers nicht an den nächsten weitergeben
     this.toastBox.replaceChildren();
+    this.hintBox?.remove();
+    this.hintBox = null;
     this.world.clearPreviews();
     this.effects.clear();
     this.refreshImpactMarkers();
@@ -170,11 +174,7 @@ export class GameScreen implements Screen {
     this.setOverlay(null);
     this.refreshImpactMarkers();
     const sinking = this.pendingSinks[0];
-    const events = this.roundEndEvents();
-    const runs = events.filter((e): e is TorpedoRunEvent => e.kind === 'torpedoRun');
-    const flights = events.filter((e): e is FlightEvent => e.kind === 'flight');
-    const runHits = new Set([...runs.filter((r) => r.hit).map((r) => r.hit!), ...flights.filter((f) => f.attack?.shipId).map((f) => f.attack!.shipId!)]);
-    this.showRoundEndEvents(runHits);
+    this.showRoundEndEvents();
     const own = this.ownShips();
     this.selected = own[0]?.id ?? null;
     const sel = this.selectedShip();
@@ -190,34 +190,119 @@ export class GameScreen implements Screen {
       this.engine.rig.setTarget(sinkPos, true);
       this.engine.rig.setView(this.engine.rig.yaw + 0.6, 0.3, Math.max(350, spec.length * 2.8), true);
     }
-    // Treffer im Rundenende: Kamera auf den ersten Treffer, der den aktiven Spieler betrifft
-    const firstHit = runs.find((r) => r.hit) ?? null;
-    const firstStrike = flights.find((f) => f.attack?.shipId) ?? null;
-    if (!sinkPos && (firstStrike || firstHit)) {
-      const p = firstStrike ? { x: firstStrike.attack!.x, y: firstStrike.attack!.y } : { x: firstHit!.toX, y: firstHit!.toY };
-      this.engine.rig.setTarget(toWorld(p.x, p.y, new THREE.Vector3()), true);
-    }
-    if (runs.length > 0) {
-      void this.world.torpedoes.playRuns(runs, 5, (run) => this.torpedoImpact(run.toX, run.toY, run.hit));
-    }
-    if (flights.length > 0) {
-      void this.world.aircraft.playFlights(flights, 5,
-        (f) => this.airStrike(f),
-        (_f, x, y) => this.effects.floatingText(new THREE.Vector3(x, 450, -y), 'Luftkampf!', 'info', 2));
-    }
     if (this.state.phase === 'move') this.enterPlan();
     else this.enterFire();
   }
 
-  /** Ereignisse des letzten Rundenendes, die der aktive Spieler noch nicht gesehen hat. */
-  private roundEndEvents(): RoundEvent[] {
-    const key = `${this.state.round}:${this.me}`;
-    if (this.replayedRuns.has(key)) return [];
-    this.replayedRuns.add(key);
-    return this.state.lastRoundEvents;
+  // ---- Zwischensequenz Rundenende ------------------------------------------
+
+  private cutsceneSkip = false;
+  /** Wer während der Zwischensequenz am Gerät ist (der Spieler, der die Runde beendet hat) */
+  private cutsceneViewer: PlayerId = 0;
+
+  /**
+   * Eigene Zwischensequenz nach dem Rundenende (vor der Übergabe): Torpedoläufe mit
+   * Torpedokamera, danach Luftangriffe. Bei Nebel des Krieges nur, was ohnehin alle
+   * merken (Treffer und Luftangriffe), damit niemand fremde Fehlschüsse sieht.
+   */
+  private async playCutscene(events: RoundEvent[]): Promise<void> {
+    const fog = this.state.options.fogOfWar !== false;
+    const runs = events.filter((e): e is TorpedoRunEvent => e.kind === 'torpedoRun' && (!fog || e.hit !== null));
+    const flights = events.filter((e): e is FlightEvent => e.kind === 'flight' && (!fog || e.attack !== null));
+    if (runs.length === 0 && flights.length === 0) return;
+    this.mode = 'cutscene';
+    this.cutsceneSkip = false;
+    // Getroffene Schiffe sind für alle sichtbar (Explosionen bemerkt jeder)
+    for (const r of runs) if (r.hit) this.world.revealed.add(r.hit);
+    for (const f of flights) if (f.attack?.shipId) this.world.revealed.add(f.attack.shipId);
+    this.world.torpedoes.publicReplay = true;
+    this.world.aircraft.publicReplay = true;
+    this.hint('cutscene');
+    this.setOverlay(null);
+    this.topRight.style.visibility = 'hidden';
+    this.clearHud();
+    this.toastBox.replaceChildren();
+    this.world.clearPreviews();
+    this.status.replaceChildren(el('span', { text: `Rundenende ${this.state.round - 1}` }), el('span', { class: 'phase', text: 'Torpedos und Flugzeuge' }));
+    this.action.replaceChildren(button('Überspringen ⏭', () => {
+      this.cutsceneSkip = true;
+      this.cutsceneCam = null;
+      this.world.torpedoes.finishReplay();
+      this.world.aircraft.finishReplay();
+    }, 'big-action'));
+    // Torpedos derselben Salve (gleicher Abschusspunkt) zusammen zeigen, Salven nacheinander
+    const groups: TorpedoRunEvent[][] = [];
+    for (const r of runs) {
+      const g = groups.find((q) => q[0]!.owner === r.owner && Math.hypot(q[0]!.fromX - r.fromX, q[0]!.fromY - r.fromY) < 600);
+      if (g) g.push(r); else groups.push([r]);
+    }
+    groups.sort((a, b) => Number(b.some((r) => r.hit)) - Number(a.some((r) => r.hit)));
+    const shown = groups.slice(0, 4);
+    if (groups.length > 4) shown[3] = groups.slice(3).flat();
+    for (const g of shown) {
+      if (this.cutsceneSkip) { this.world.torpedoes.finishReplay(); break; }
+      const len = Math.max(...g.map((r) => Math.hypot(r.toX - r.fromX, r.toY - r.fromY)));
+      const duration = Math.min(5.5, Math.max(2.5, len / 600));
+      this.renderStatusCutscene('Torpedokamera');
+      this.cutsceneCam = { kind: 'torpedo', runs: g, t: 0, duration, x: 0, y: 0 };
+      await this.world.torpedoes.playRuns(g, duration, (run) => this.torpedoImpact(run.toX, run.toY, run.hit));
+      // Einschlag kurz zeigen
+      if (!this.cutsceneSkip) await this.wait(g.some((r) => r.hit) ? 1600 : 500);
+    }
+    if (flights.length > 0 && !this.cutsceneSkip) {
+      this.renderStatusCutscene('Luftangriffe');
+      const focus = flights.find((f) => f.attack) ?? flights[0]!;
+      this.cutsceneCam = { kind: 'air', flight: focus, t: 0, duration: 5, x: 0, y: 0 };
+      await this.world.aircraft.playFlights(flights, 5,
+        (f) => this.airStrike(f),
+        (_f, x, y) => this.effects.floatingText(new THREE.Vector3(x, 450, -y), 'Luftkampf!', 'info', 2));
+      if (!this.cutsceneSkip) await this.wait(1500);
+    }
+    this.cutsceneCam = null;
+    this.effects.clear();
+    this.world.revealed.clear();
+    this.world.torpedoes.publicReplay = false;
+    this.world.aircraft.publicReplay = false;
+  }
+
+  private wait(ms: number): Promise<void> {
+    return new Promise((r) => window.setTimeout(r, ms));
+  }
+
+  private renderStatusCutscene(what: string): void {
+    this.status.replaceChildren(el('span', { text: `Rundenende ${this.state.round - 1}` }), el('span', { class: 'phase', text: what }));
+  }
+
+  private cutsceneCam:
+    | { kind: 'torpedo'; runs: TorpedoRunEvent[]; t: number; duration: number; x: number; y: number }
+    | { kind: 'air'; flight: FlightEvent; t: number; duration: number; x: number; y: number }
+    | null = null;
+
+  /** Torpedokamera: tief hinter den laufenden Torpedos, am Ende Blick auf den Einschlag. */
+  private updateCutsceneCamera(dt: number): void {
+    const c = this.cutsceneCam;
+    if (!c) return;
+    c.t += dt;
+    const f = Math.min(1, c.t / c.duration);
+    if (c.kind === 'torpedo') {
+      const lead = c.runs.find((r) => r.hit) ?? c.runs[0]!;
+      let x = 0, y = 0;
+      for (const r of c.runs) { x += r.fromX + (r.toX - r.fromX) * f; y += r.fromY + (r.toY - r.fromY) * f; }
+      x /= c.runs.length; y /= c.runs.length;
+      const spread = Math.max(...c.runs.map((r) => Math.hypot(r.fromX + (r.toX - r.fromX) * f - x, r.fromY + (r.toY - r.fromY) * f - y)));
+      const dist = Math.max(180, spread * 2.2 + 140);
+      this.engine.rig.setTarget(new THREE.Vector3(x, 0, -y), true);
+      this.engine.rig.setView(-lead.heading + Math.PI + 0.25, 0.2 + 0.08 * f, dist, c.t < dt * 1.5);
+    } else {
+      const a = c.flight.attack;
+      const p = a ? { x: a.x, y: a.y } : { x: c.flight.path[0]![0], y: c.flight.path[0]![1] };
+      this.engine.rig.setTarget(new THREE.Vector3(p.x, 0, -p.y), c.t < dt * 1.5);
+      this.engine.rig.setView(this.engine.rig.yaw + dt * 0.08, 0.3, 1500, c.t < dt * 1.5);
+    }
   }
 
   private strikeTexts = 0;
+  private readonly lastHitText = new Map<string, number>();
 
   /** Angriff einer Staffel in der Wiedergabe: Abwürfe, Treffer, ggf. Sinken freigeben. */
   private airStrike(f: FlightEvent): void {
@@ -225,7 +310,7 @@ export class GameScreen implements Screen {
     if (!a) return;
     const ship = a.shipId ? this.state.ships.find((s) => s.id === a.shipId) : null;
     // Nebel des Krieges: fremde Angriffe auf ungesehene Schiffe nicht zeigen
-    if (ship && f.owner !== this.me && !canSee(this.state, this.me, ship)) {
+    if (this.mode !== 'cutscene' && ship && f.owner !== this.me && !canSee(this.state, this.me, ship)) {
       this.world.releaseSinking(ship.id);
       return;
     }
@@ -242,7 +327,7 @@ export class GameScreen implements Screen {
       const own = ship.owner === this.me;
       const text = a.hits > 0 ? `${a.hits} ${f.type === 'diveBomber' ? 'Bomben' : 'Lufttorpedo'}treffer: ${ship.name}!` : `${SQUADRON_LABEL[f.type]}: kein Treffer auf ${ship.name}`;
       // Mehrere gleichzeitige Angriffe nacheinander melden, damit sich die Texte nicht überdecken
-      const style = a.hits > 0 ? (own ? 'bad' : 'good') : 'neutral';
+      const style = this.mode === 'cutscene' ? (a.hits > 0 ? 'info' : 'neutral') : a.hits > 0 ? (own ? 'bad' : 'good') : 'neutral';
       window.setTimeout(() => this.effects.floatingText(base.clone().setY(60), text, style), (this.strikeTexts++ % 4) * 1300);
       window.setTimeout(() => this.world.releaseSinking(ship.id), a.drops * 160 + 300);
     }
@@ -251,7 +336,7 @@ export class GameScreen implements Screen {
   /** Torpedoexplosion an einem Schiff; gibt ein ggf. zurückgehaltenes Sinken frei. */
   private torpedoImpact(x: number, y: number, shipId: string | null): void {
     const hidden = shipId ? this.state.ships.find((s) => s.id === shipId) : null;
-    if (hidden && !canSee(this.state, this.me, hidden)) {
+    if (this.mode !== 'cutscene' && hidden && !canSee(this.state, this.me, hidden)) {
       this.world.releaseSinking(hidden.id);
       return;
     }
@@ -259,8 +344,15 @@ export class GameScreen implements Screen {
     this.effects.explosion(p.clone().setY(3), 14, true);
     this.effects.splash(p, 380);
     const ship = shipId ? this.state.ships.find((s) => s.id === shipId) : null;
+    // Mehrere Treffer desselben Torpedofächers nur einmal melden
+    const now = performance.now();
+    if (ship && now - (this.lastHitText.get(ship.id) ?? -1e9) < 2000) {
+      this.world.releaseSinking(ship.id);
+      return;
+    }
+    if (ship) this.lastHitText.set(ship.id, now);
     if (ship) {
-      this.effects.floatingText(p.clone().setY(45), `Torpedotreffer: ${ship.name}!`, ship.owner === this.me ? 'bad' : 'good');
+      this.effects.floatingText(p.clone().setY(45), `Torpedotreffer: ${ship.name}!`, this.mode === 'cutscene' ? 'info' : ship.owner === this.me ? 'bad' : 'good');
       this.world.releaseSinking(ship.id);
     }
   }
@@ -295,6 +387,7 @@ export class GameScreen implements Screen {
 
   private enterPlan(): void {
     this.mode = 'plan';
+    this.hint('plan');
     this.world.selected = this.selected;
     this.renderStatus('Bewegung planen');
     this.renderPlanHud();
@@ -579,6 +672,7 @@ export class GameScreen implements Screen {
 
   private enterFire(): void {
     this.mode = 'fire';
+    this.hint('fire');
     this.renderStatus('Feuer');
     this.world.selected = this.selected;
     this.firePanel?.dispose();
@@ -596,6 +690,7 @@ export class GameScreen implements Screen {
       select: (id) => this.select(id, true),
       settings: this.deps.settings,
       toast: (t) => this.toast(t),
+      hint: (k) => this.hint(k),
       left: this.left,
       right: this.right,
       action: this.action,
@@ -612,6 +707,7 @@ export class GameScreen implements Screen {
     this.firePanel?.dispose();
     this.firePanel = null;
     const before = this.state.round;
+    this.cutsceneViewer = this.me;
     const wasAfloat = new Set(this.state.ships.filter((x) => !x.sunk).map((x) => x.id));
     const r = endTurn(this.state);
     // Im Rundenende gesunkene Schiffe erst nach der Übergabe sinken lassen
@@ -622,8 +718,12 @@ export class GameScreen implements Screen {
     if (r.roundEnded) {
       this.pendingRoundSummary = this.state.log.filter((l) => l.round === before && l.player === null);
     }
-    if (this.state.phase === 'gameOver') this.showGameOver();
-    else this.showHandover();
+    const after = (): void => {
+      if (this.state.phase === 'gameOver') this.showGameOver();
+      else this.showHandover();
+    };
+    if (r.roundEnded) void this.playCutscene(this.state.lastRoundEvents).then(after);
+    else after();
   }
 
   // ---- Spielende -------------------------------------------------------------
@@ -646,8 +746,9 @@ export class GameScreen implements Screen {
         : 'Unentschieden'),
       el('table', { class: 'info', style: 'margin:0 auto 14px;text-align:left' }, ...rows),
       el('div', { class: 'row', style: 'justify-content:center' },
+        button('▶ Video-Rückblick', () => this.deps.replay(this.state), 'primary'),
         button('Karte ansehen', () => { this.setOverlay(null); this.engine.rig.toggleOverview(); this.action.replaceChildren(button('Zum Hauptmenü', () => this.deps.gameFinished(), 'primary')); }),
-        button('Zum Hauptmenü', () => this.deps.gameFinished(), 'primary')))));
+        button('Zum Hauptmenü', () => this.deps.gameFinished())))));
   }
 
   // ---- Allgemein -------------------------------------------------------------
@@ -685,6 +786,23 @@ export class GameScreen implements Screen {
     this.status.replaceChildren();
   }
 
+  private hintBox: HTMLElement | null = null;
+
+  /** Einmaliger Hinweis für Einsteiger (in den Einstellungen zurücksetzbar). */
+  hint(key: string): void {
+    const settings = this.deps.settings();
+    const text = HINTS[key];
+    if (!text || settings.hintsSeen.includes(key) || this.hintBox) return;
+    settings.hintsSeen.push(key);
+    saveSettings(settings);
+    const box = el('div', { class: 'panel hint-box' },
+      el('span', { text: `💡 ${text}` }),
+      button('OK', () => { box.remove(); this.hintBox = null; }, 'small'));
+    this.hintBox = box;
+    this.root.append(box);
+    window.setTimeout(() => { if (this.hintBox === box) { box.remove(); this.hintBox = null; } }, 12000);
+  }
+
   toast(text: string): void {
     const t = el('div', { class: 'toast', style: 'position:static;transform:none;margin-bottom:6px', text });
     this.toastBox.append(t);
@@ -695,7 +813,8 @@ export class GameScreen implements Screen {
   private infoTimer = 0;
 
   update(dt: number): void {
-    this.world.update(dt, this.state, this.mode === 'handover' ? null : this.me);
+    this.world.update(dt, this.state, this.mode === 'handover' ? null : this.mode === 'cutscene' ? this.cutsceneViewer : this.me);
+    if (this.mode === 'cutscene') this.updateCutsceneCamera(dt);
     if (this.mode === 'animating' && this.selected) {
       const pos = this.world.positionOf(this.selected);
       this.engine.rig.follow = pos;

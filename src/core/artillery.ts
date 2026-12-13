@@ -2,6 +2,7 @@
  * Artillerie: Zielen, Salven abfeuern, Treffer auswerten.
  */
 import { canSee, updateContacts } from './visibility';
+import { recordShot } from './history';
 import {
   SHIP_CLASSES, type GunSpec, type HitZone, type MountSpec, type ShipClassSpec, type WeaponGroupId,
 } from './config/ships';
@@ -251,6 +252,10 @@ export function fireSalvo(state: GameState, shipId: string, group: GunGroupId): 
   ws.salvosFired += 1;
   // Mündungsfeuer: das Schiff ist in dieser Runde weithin sichtbar
   ship.firedRound = next.round;
+  recordShot(next, {
+    s: ship.id, c: gun.caliber, x: Math.round(ship.motion.x), y: Math.round(ship.motion.y),
+    i: shells.map((sh) => [Math.round(sh.impact.x), Math.round(sh.impact.y), sh.hit ? 1 : 0]),
+  });
   updateContacts(next);
   const hits = shells.filter((s) => s.hit).length;
   addLog(next, `${ship.name} feuert ${shells.length} Granaten (${GROUP_LABEL[group]}): ${hits} Treffer.`, player.id);

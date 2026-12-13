@@ -10,6 +10,7 @@ import {
   type DamageEffect,
 } from './damage';
 import { RuleError } from './errors';
+import { recordDepthCharge, recordTorpedoLaunch } from './history';
 import { canSee } from './visibility';
 import { visibilityRange } from './weather';
 import { chance, nextFloat } from './rng';
@@ -175,6 +176,7 @@ export function fireTorpedoes(state: GameState, shipId: string): TorpedoLaunch {
     };
     next.torpedoes.push(t);
     launched.push(t);
+    recordTorpedoLaunch(next, t.x, t.y, t.heading);
   });
   ws.ammo -= count;
   ws.salvosFired += 1;
@@ -349,6 +351,7 @@ export function dropDepthCharges(state: GameState, shipId: string, depth: number
       blast.hits.push({ shipId: sub.id, damage: dmg });
     }
     blasts.push(blast);
+    recordDepthCharge(next, p.x, p.y);
   }
   const hits = blasts.reduce((a, b) => a + b.hits.length, 0);
   addLog(next, `${ship.name} wirft ${n} Wasserbomben auf ${depth} m${hits ? ' – Treffer!' : '.'}`, player.id);

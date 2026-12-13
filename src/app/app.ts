@@ -2,11 +2,14 @@ import { createGame, type GameSetup } from '../core/setup';
 import type { GameState } from '../core/state';
 import { Engine } from '../render/engine';
 import { GameStorage } from '../platform/storage';
+import { audio } from '../platform/audio';
 import { loadSettings, saveSettings, type Settings } from '../platform/settings';
 import { openSettingsDialog } from '../ui/settingsDialog';
+import { openTutorial } from '../ui/tutorial';
 import { MenuScreen, SetupScreen } from './menuScreens';
 import { GameScreen } from './gameScreen';
 import { Sandbox } from './sandbox';
+import { ReplayScreen } from './replayScreen';
 import type { Screen } from './screen';
 
 /**
@@ -46,6 +49,14 @@ export class App {
     }
     this.show(new MenuScreen(this.engine, this.ui, {
       hasSave,
+      tutorialDone: this.settings.tutorialDone,
+      onTutorial: () => openTutorial(this.ui, () => {
+        if (!this.settings.tutorialDone) {
+          this.settings.tutorialDone = true;
+          saveSettings(this.settings);
+          void this.showMenu();
+        }
+      }),
       onNew: () => this.showSetup(),
       onResume: () => void this.resume(),
       onSandbox: () => this.show(new Sandbox(this.engine, this.ui, () => this.openSettings(), () => void this.showMenu())),
@@ -75,6 +86,7 @@ export class App {
       settings: () => this.settings,
       openSettings: () => this.openSettings(),
       exitToMenu: () => void this.showMenu(),
+      replay: (s) => this.show(new ReplayScreen(this.engine, this.ui, s, () => this.playGame(s))),
       gameFinished: () => void this.storage.clear().catch(() => undefined).then(() => this.showMenu()),
     }));
   }
@@ -83,6 +95,7 @@ export class App {
     openSettingsDialog(this.ui, this.settings, (s, qualityChanged) => {
       this.settings = s;
       saveSettings(s);
+      audio.setVolume(s.volume);
       if (qualityChanged) this.engine.setQuality(s.quality);
     });
   }

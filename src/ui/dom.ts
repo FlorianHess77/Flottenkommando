@@ -1,3 +1,4 @@
+import { audio } from '../platform/audio';
 /** Kleine DOM-Hilfen für die Oberfläche. */
 type Attrs = Record<string, string | number | boolean | undefined>;
 
@@ -24,6 +25,7 @@ export function button(label: string, onClick: () => void, cls = ''): HTMLButton
   const b = el('button', { class: `btn ${cls}`.trim(), type: 'button' }, label);
   b.addEventListener('click', (e) => {
     e.stopPropagation();
+    audio.click();
     onClick();
   });
   return b;

@@ -1,0 +1,207 @@
+import type { GameState } from '../core/state';
+import type { Engine } from '../render/engine';
+import { Effects } from '../render/effects';
+import { ReplayPlayer } from '../render/replay';
+import { button, el } from '../ui/dom';
+import { audio } from '../platform/audio';
+import { colorCss } from './gameScreen';
+import type { Screen } from './screen';
+
+const SPEEDS = [1, 2, 4];
+
+/**
+ * Video-Rückblick am Ende einer Partie: die ganze Schlacht im Zeitraffer, ohne Übergaben
+ * und Planungspausen. Kann als WebM-Video aufgenommen und geteilt werden.
+ */
+export class ReplayScreen implements Screen {
+  private readonly root = el('div', { class: 'replay' });
+  private readonly effects: Effects;
+  private readonly player: ReplayPlayer;
+  private readonly roundLabel = el('div', { class: 'replay-round' });
+  private readonly bar = el('div', { class: 'replay-progress-fill' });
+  private readonly caption = el('div', { class: 'replay-caption' });
+  private readonly playBtn: HTMLButtonElement;
+  private readonly speedBtn: HTMLButtonElement;
+  private readonly camBtn: HTMLButtonElement;
+  private readonly recBtn: HTMLButtonElement;
+  private speedIdx = 0;
+  private recorder: MediaRecorder | null = null;
+  private chunks: Blob[] = [];
+  private readonly onPointer = (): void => {
+    if (!this.player.autoCamera) return;
+    this.player.autoCamera = false;
+    this.refresh();
+  };
+
+  constructor(private readonly engine: Engine, ui: HTMLElement, private readonly state: GameState, private readonly close: () => void) {
+    this.effects = new Effects(engine, this.root);
+    this.player = new ReplayPlayer(engine, this.effects, state);
+    this.player.onRound = (k) => this.showRound(k);
+    const w = state.weather;
+    engine.setEnvironment(w.time, w.fog * 0.5, w.rain, w.seaState, w.windFrom);
+    engine.canvas.addEventListener('pointerdown', this.onPointer);
+
+    this.playBtn = button('❚❚', () => this.togglePlay(), 'small');
+    this.speedBtn = button('1×', () => { this.speedIdx = (this.speedIdx + 1) % SPEEDS.length; this.player.speed = SPEEDS[this.speedIdx]!; this.refresh(); }, 'small');
+    this.camBtn = button('Auto-Kamera', () => { this.player.autoCamera = true; this.refresh(); }, 'small');
+    this.recBtn = button('Als Video speichern', () => this.record(), 'small');
+    const progress = el('div', { class: 'replay-progress' }, this.bar);
+    progress.addEventListener('pointerdown', (e) => {
+      const r = progress.getBoundingClientRect();
+      this.seek(((e.clientX - r.left) / r.width) * this.player.duration);
+    });
+
+    const winner = state.players.find((p) => p.id === state.winner);
+    const legend = el('div', { class: 'row replay-legend' }, ...state.players.map((p) =>
+      el('span', {}, el('span', { class: 'dot', style: `background:${colorCss(p.color)}` }), p.name)));
+    this.root.append(
+      el('div', { class: 'replay-top' }, el('div', { class: 'panel row' }, this.roundLabel, legend),
+        el('div', { class: 'row' }, button('Schließen', () => this.exit(), 'small'))),
+      this.caption,
+      el('div', { class: 'replay-bottom panel' }, progress,
+        el('div', { class: 'row' }, this.playBtn, this.speedBtn, this.camBtn, button('⟲ Neu', () => this.seek(0), 'small'), this.recBtn)));
+    ui.append(this.root);
+    this.flash(winner ? `Schlacht von ${state.players.map((p) => p.name).join(' gegen ')}` : 'Rückblick', 2.2);
+    if (this.player.rounds.length === 0) this.flash('Für diese Partie wurde kein Verlauf aufgezeichnet.', 5);
+    this.refresh();
+  }
+
+  private flashTimer = 0;
+
+  private flash(text: string, seconds: number): void {
+    this.caption.textContent = text;
+    this.caption.style.opacity = '1';
+    window.clearTimeout(this.flashTimer);
+    this.flashTimer = window.setTimeout(() => { this.caption.style.opacity = '0'; }, seconds * 1000);
+  }
+
+  private showRound(k: number): void {
+    const r = this.player.rounds[k]!;
+    const names = this.state.ships.filter((s) => s.sunk && s.sunkRound === r.round).map((s) => s.name);
+    if (names.length > 0) window.setTimeout(() => this.flash(`Versenkt: ${names.join(', ')}`, 2.5), (6 * 0.9 * 1000) / this.player.speed);
+  }
+
+  private seek(t: number): void {
+    const target = Math.max(0, Math.min(this.player.duration, t));
+    const wasPaused = this.player.paused;
+    this.player.restart();
+    audio.mute(true);
+    // Schnell vorspulen: in groben Schritten bis zur Zielzeit rechnen (ohne Rendern)
+    this.player.paused = false;
+    const sp = this.player.speed;
+    this.player.speed = 1;
+    while (this.player.time < target - 1e-3) this.player.update(Math.min(0.25, target - this.player.time));
+    this.player.speed = sp;
+    this.effects.clear();
+    audio.mute(false);
+    this.player.paused = wasPaused;
+    this.refresh();
+  }
+
+  private togglePlay(): void {
+    if (this.player.finished) { this.seek(0); this.player.paused = false; }
+    else this.player.paused = !this.player.paused;
+    this.refresh();
+  }
+
+  private refresh(): void {
+    this.playBtn.textContent = this.player.paused || this.player.finished ? '▶' : '❚❚';
+    this.speedBtn.textContent = `${this.player.speed}×`;
+    this.camBtn.classList.toggle('active', this.player.autoCamera);
+    this.recBtn.textContent = this.recorder ? '■ Aufnahme beenden' : 'Als Video speichern';
+  }
+
+  // ---- Videoaufnahme ------------------------------------------------------
+
+  private record(): void {
+    if (this.recorder) { this.recorder.stop(); return; }
+    const canvas = this.engine.canvas;
+    if (typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
+      this.flash('Videoaufnahme wird von diesem Browser nicht unterstützt.', 3);
+      return;
+    }
+    const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm', 'video/mp4']
+      .find((m) => MediaRecorder.isTypeSupported(m));
+    if (!mime) { this.flash('Kein Videoformat verfügbar.', 3); return; }
+    let rec: MediaRecorder;
+    try {
+      rec = new MediaRecorder(canvas.captureStream(30), { mimeType: mime, videoBitsPerSecond: 6_000_000 });
+    } catch {
+      this.flash('Videoaufnahme konnte nicht gestartet werden.', 3);
+      return;
+    }
+    this.chunks = [];
+    rec.ondataavailable = (e) => { if (e.data.size > 0) this.chunks.push(e.data); };
+    rec.onstop = () => {
+      this.recorder = null;
+      this.root.classList.remove('recording');
+      this.refresh();
+      void this.deliver(new Blob(this.chunks, { type: mime.split(';')[0] }));
+    };
+    this.seek(0);
+    this.player.paused = false;
+    this.player.autoCamera = true;
+    this.recorder = rec;
+    this.root.classList.add('recording');
+    rec.start(1000);
+    this.refresh();
+  }
+
+  private async deliver(blob: Blob): Promise<void> {
+    if (blob.size === 0) { this.flash('Aufnahme ist leer.', 3); return; }
+    const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+    const name = `flottenkommando-rueckblick-${new Date().toISOString().slice(0, 10)}.${ext}`;
+    const file = new File([blob], name, { type: blob.type });
+    const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+    if (nav.share && nav.canShare?.({ files: [file] })) {
+      try {
+        await nav.share({ files: [file], title: 'Flottenkommando – Schlacht-Rückblick' });
+        return;
+      } catch (e) {
+        if ((e as DOMException).name === 'AbortError') return;
+      }
+    }
+    const url = URL.createObjectURL(blob);
+    const a = el('a', { href: url, download: name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    this.flash('Video gespeichert (Downloads).', 3);
+  }
+
+  update(dt: number): void {
+    const wasFinished = this.player.finished;
+    this.player.update(dt);
+    this.effects.update(dt * (this.player.paused ? 0 : this.player.speed));
+    const k = this.player.roundIndex;
+    const r = this.player.rounds[k];
+    this.roundLabel.textContent = r ? `Runde ${r.round} / ${this.player.rounds[this.player.rounds.length - 1]!.round}` : 'Rückblick';
+    this.bar.style.width = `${(100 * this.player.time) / this.player.duration}%`;
+    if (this.player.finished && !wasFinished) {
+      const winner = this.state.players.find((p) => p.id === this.state.winner);
+      this.flash(winner ? `${winner.name} gewinnt die Schlacht` : 'Unentschieden', 6);
+      if (this.recorder) window.setTimeout(() => this.recorder?.stop(), 1500);
+      this.refresh();
+    }
+  }
+
+  private exit(): void {
+    if (this.recorder) { this.recorder.onstop = null; this.recorder.stop(); this.recorder = null; }
+    this.close();
+  }
+
+  onBack(): void {
+    this.exit();
+  }
+
+  dispose(): void {
+    window.clearTimeout(this.flashTimer);
+    if (this.recorder) { this.recorder.onstop = null; this.recorder.stop(); }
+    this.engine.canvas.removeEventListener('pointerdown', this.onPointer);
+    this.engine.setEnvironment('day', 0, 0, 2, 0);
+    this.player.dispose();
+    this.effects.dispose();
+    this.root.remove();
+  }
+}

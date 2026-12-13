@@ -422,6 +422,9 @@ export class WorldView {
 
   // ---- Bildaufbau ----------------------------------------------------------
 
+  /** Schiffe, die (z. B. in der Zwischensequenz) für alle sichtbar gezeigt werden */
+  readonly revealed = new Set<string>();
+
   update(dt: number, state: GameState, viewer: PlayerId | null): void {
     if (this.anim) {
       this.anim.t += dt;
@@ -436,7 +439,7 @@ export class WorldView {
     for (const [id, e] of this.entries) {
       const v = e.view;
       const spec = v.spec;
-      e.hidden = viewer !== null && !e.ship.sunk && !canDetect(state, viewer, e.ship);
+      e.hidden = viewer !== null && !e.ship.sunk && !this.revealed.has(e.ship.id) && !canDetect(state, viewer, e.ship);
       if (e.hidden) {
         v.model.root.visible = false;
         v.wake.mesh.visible = false;

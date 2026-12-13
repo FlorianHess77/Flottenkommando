@@ -16,6 +16,7 @@ import { RuleError } from './errors';
 import { advanceAircraft } from './air';
 import { SMOKE_RADIUS, advanceSmoke, updateContacts } from './visibility';
 import { evolveWeather } from './weather';
+import { recordPaths, recordRoundEvents } from './history';
 import { advanceTorpedoes, checkTorpedoContacts, stepDepth, type TorpedoHitEvent } from './underwater';
 import { applyCollisionLeak, applyStructureDamage, motionLimits, resolveDamage, sinkShip } from './damage';
 
@@ -153,6 +154,7 @@ export function executeMovement(state: GameState): MoveResult {
     if (c) { q.x = c.motion.x; q.y = c.motion.y; q.heading = c.motion.heading; }
   }
   updateContacts(next);
+  recordPaths(next, paths);
   next.phase = 'fire';
   updateEliminations(next);
   if (checkGameOver(next)) next.phase = 'gameOver';
@@ -246,6 +248,7 @@ export function resolveRoundEnd(state: GameState): void {
   const flights = advanceAircraft(state);
   const runs = advanceTorpedoes(state);
   state.lastRoundEvents = [...flights, ...runs];
+  recordRoundEvents(state, state.lastRoundEvents);
   resolveDamage(state);
   advanceSmoke(state);
   evolveWeather(state);

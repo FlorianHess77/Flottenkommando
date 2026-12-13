@@ -1,3 +1,4 @@
+import { audio } from '../platform/audio';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AIR_ALTITUDE } from '../core/air';
@@ -7,7 +8,7 @@ import type { Engine } from './engine';
 import { PathRibbon } from './pathRibbon';
 
 /** Einfaches Flugzeug (Rumpf, Tragflächen, Leitwerk), Bug in −Z; doppelt so groß wie echt für die Lesbarkeit. */
-const planeGeo = (() => {
+export const planeGeo = (() => {
   const parts = [
     new THREE.BoxGeometry(1.3, 1.3, 10),
     new THREE.BoxGeometry(13, 0.3, 2).translate(0, 0, -0.8),
@@ -19,7 +20,7 @@ const planeGeo = (() => {
   return g;
 })();
 
-const MAX_PLANES = 8;
+export const MAX_PLANES = 8;
 /** V-Formation: Versatz (quer, längs) in m. */
 const FORMATION: [number, number][] = [[0, 0], [-32, 34], [32, 34], [-64, 68], [64, 68], [-96, 102], [96, 102], [0, 70]];
 
@@ -48,10 +49,7 @@ export class AircraftLayer {
   private readonly views = new Map<string, View>();
   private readonly mats = new Map<number, THREE.MeshLambertMaterial>();
   private replay: Replay | null = null;
-  private readonly m = new THREE.Matrix4();
-  private readonly q = new THREE.Quaternion();
   private readonly v = new THREE.Vector3();
-  private readonly s = new THREE.Vector3(1, 1, 1);
 
   constructor(private readonly engine: Engine) {}
 
@@ -59,9 +57,13 @@ export class AircraftLayer {
     return this.replay !== null;
   }
 
+  /** Zwischensequenz: Wiedergabe-Flüge unabhängig von der Sicht des Betrachters zeigen */
+  publicReplay = false;
+
   playFlights(flights: FlightEvent[], duration: number, onAttack: Replay['onAttack'], onDogfight: Replay['onDogfight']): Promise<void> {
     this.finishReplay();
     if (flights.length === 0) return Promise.resolve();
+    audio.drone(duration);
     return new Promise((resolve) => {
       this.replay = { flights, t: 0, duration, attacked: new Set(), fought: new Set(), onAttack, onDogfight, resolve };
     });
@@ -96,23 +98,9 @@ export class AircraftLayer {
     return v;
   }
 
-  /** Formation an Position (x, y) mit Kurs `heading` (Spielkoordinaten). */
   private place(v: View, x: number, y: number, alt: number, heading: number, planes: number, bank: number): void {
-    const n = Math.max(0, Math.min(MAX_PLANES, planes));
-    v.mesh.count = n;
-    const sh = Math.sin(heading), ch = Math.cos(heading);
-    const rot = new THREE.Euler(0, -heading, bank, 'YXZ');
-    this.q.setFromEuler(rot);
-    for (let i = 0; i < n; i++) {
-      const [side, back] = FORMATION[i]!;
-      // quer: Steuerbord = (cos h, −sin h); zurück: −(sin h, cos h)
-      const gx = x + side * ch - back * sh;
-      const gy = y - side * sh - back * ch;
-      this.v.set(gx, alt + ((i * 37) % 11) - 5, -gy);
-      this.m.compose(this.v, this.q, this.s);
-      v.mesh.setMatrixAt(i, this.m);
-    }
-    v.mesh.instanceMatrix.needsUpdate = true;
+    placeFormation(v.mesh, x, y, alt, heading, planes, bank);
+    this.v.set(x, 0, -y);
   }
 
   update(dt: number, state: GameState, viewer: PlayerId | null): void {
@@ -125,7 +113,7 @@ export class AircraftLayer {
       const f = Math.min(1, r.t / r.duration);
       for (const fl of r.flights) {
         const pos = samplePolyline(fl.path, f);
-        const visible = viewer === null || fl.owner === viewer || canSeePoint(state, viewer, pos.x, pos.y);
+        const visible = this.publicReplay || viewer === null || fl.owner === viewer || canSeePoint(state, viewer, pos.x, pos.y);
         if (fl.attack && f >= fl.attack.at && !r.attacked.has(fl.id)) { r.attacked.add(fl.id); r.onAttack(fl); }
         if (fl.dogfight !== null && f >= fl.dogfight && !r.fought.has(fl.id)) { r.fought.add(fl.id); r.onDogfight(fl, pos.x, pos.y); }
         if (!visible) continue;
@@ -203,4 +191,27 @@ export function samplePolyline(path: [number, number][], f: number): { x: number
     heading = Math.atan2(a[0] - p[0], a[1] - p[1]);
   }
   return { x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k, heading };
+}
+
+const tmpM = new THREE.Matrix4();
+const tmpQ = new THREE.Quaternion();
+const tmpV = new THREE.Vector3();
+const ONE = new THREE.Vector3(1, 1, 1);
+
+/** Formation an Position (x, y) mit Kurs `heading` (Spielkoordinaten) in ein InstancedMesh legen. */
+export function placeFormation(mesh: THREE.InstancedMesh, x: number, y: number, alt: number, heading: number, planes: number, bank = 0): void {
+  const n = Math.max(0, Math.min(MAX_PLANES, planes));
+  mesh.count = n;
+  const sh = Math.sin(heading), ch = Math.cos(heading);
+  tmpQ.setFromEuler(new THREE.Euler(0, -heading, bank, 'YXZ'));
+  for (let i = 0; i < n; i++) {
+    const [side, back] = FORMATION[i]!;
+    // quer: Steuerbord = (cos h, −sin h); zurück: −(sin h, cos h)
+    const gx = x + side * ch - back * sh;
+    const gy = y - side * sh - back * ch;
+    tmpV.set(gx, alt + ((i * 37) % 11) - 5, -gy);
+    tmpM.compose(tmpV, tmpQ, ONE);
+    mesh.setMatrixAt(i, tmpM);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
 }

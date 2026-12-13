@@ -1,3 +1,4 @@
+import { audio } from '../platform/audio';
 import * as THREE from 'three';
 import type { Engine } from './engine';
 
@@ -30,6 +31,10 @@ export class Effects {
     uiRoot.append(this.labelLayer);
   }
 
+  private camDist(pos: THREE.Vector3): number {
+    return this.engine.rig.camera.position.distanceTo(pos);
+  }
+
   private add(e: Effect): void {
     this.engine.scene.add(e.obj);
     this.list.push(e);
@@ -37,6 +42,7 @@ export class Effects {
 
   /** Wasserfontäne; Größe nach Kaliber (mm). Position in Weltkoordinaten (Three.js). */
   splash(pos: THREE.Vector3, caliber: number): void {
+    audio.splash(caliber, this.camDist(pos));
     const h = 8 + (caliber / 381) * 55;
     const w = 2 + (caliber / 381) * 9;
     const mat = new THREE.MeshBasicMaterial({ color: 0xe8f0f6, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide });
@@ -65,6 +71,7 @@ export class Effects {
 
   /** Explosion/Treffer mit Feuerball und Rauch. `size` ≈ Radius in m. */
   explosion(pos: THREE.Vector3, size: number, strong: boolean): void {
+    audio.explosion(strong ? size * 1.5 : size, this.camDist(pos));
     const fireMat = new THREE.MeshBasicMaterial({ color: strong ? 0xffb030 : 0xffd27a, transparent: true, opacity: 1, depthWrite: false });
     const fire = new THREE.Mesh(sphereGeo, fireMat);
     fire.position.copy(pos);
@@ -91,6 +98,7 @@ export class Effects {
 
   /** Mündungsfeuer. */
   muzzle(pos: THREE.Vector3, dir: THREE.Vector3, caliber: number): void {
+    audio.gun(caliber, this.camDist(pos));
     const s = 2 + caliber / 40;
     const mat = new THREE.MeshBasicMaterial({ color: 0xffc860, transparent: true, opacity: 1, depthWrite: false });
     const flash = new THREE.Mesh(sphereGeo, mat);

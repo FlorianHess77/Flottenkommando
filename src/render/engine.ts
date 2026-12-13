@@ -1,3 +1,4 @@
+import { audio } from '../platform/audio';
 import * as THREE from 'three';
 import { CameraRig } from './cameraRig';
 import { Ocean, type Quality } from './ocean';
@@ -65,6 +66,7 @@ export class Engine {
 
   setEnvironment(time: TimeOfDay, fog: number, rain: number, seaState: number, windDir: number): void {
     this.env = { time, fog, rain, seaState, windDir };
+    audio.setAmbience(seaState, rain);
     this.look = computeLook(time, fog, rain);
     const l = this.look;
     this.waves = makeWaves(seaState, windDir);

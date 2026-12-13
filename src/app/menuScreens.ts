@@ -1,7 +1,10 @@
 import * as THREE from 'three';
-import { SHIP_CLASSES } from '../core/config/ships';
+import { SHIP_CLASSES, SHIP_CLASS_ORDER, type ShipClassId } from '../core/config/ships';
 import { NATIONS, NATION_ORDER, PLAYER_COLORS, type NationId } from '../core/config/nations';
-import { DEFAULT_FLEET, type GameSetup, type PlayerSetup } from '../core/setup';
+import {
+  DEFAULT_FLEET, FLEET_BUDGET, FLEET_BUDGETS, FLEET_PRESETS, MAX_FLEET_SIZE, fleetCost, fleetProblem,
+  type GameSetup, type PlayerSetup,
+} from '../core/setup';
 import type { Engine } from '../render/engine';
 import { ShipView } from '../render/shipView';
 import { button, el } from '../ui/dom';
@@ -18,7 +21,7 @@ export class MenuScreen implements Screen {
   constructor(
     private readonly engine: Engine,
     ui: HTMLElement,
-    actions: { hasSave: boolean; onNew: () => void; onResume: () => void; onSandbox: () => void; onSettings: () => void },
+    actions: { hasSave: boolean; tutorialDone: boolean; onNew: () => void; onResume: () => void; onSandbox: () => void; onSettings: () => void; onTutorial: () => void },
   ) {
     this.view = new ShipView(SHIP_CLASSES.battleship, NATIONS.km, PLAYER_COLORS[1]!.hex, engine);
     engine.rig.setTarget(new THREE.Vector3(0, 10, 0), true);
@@ -31,6 +34,7 @@ export class MenuScreen implements Screen {
         el('div', { class: 'menu-buttons' },
           actions.hasSave ? button('Partie fortsetzen', actions.onResume, 'primary') : null,
           button('Neue Partie', actions.onNew, actions.hasSave ? '' : 'primary'),
+          button(actions.tutorialDone ? 'Anleitung' : 'Anleitung ★ neu hier?', actions.onTutorial, actions.tutorialDone ? '' : 'highlight'),
           button('Testfahrt', actions.onSandbox),
           button('Einstellungen', actions.onSettings))));
     ui.append(this.root);
@@ -57,6 +61,7 @@ export class SetupScreen implements Screen {
   private weather: WeatherPreset = 'random';
   private time: TimeOfDay | 'random' = 'random';
   private fogOfWar = true;
+  private budget: number = FLEET_BUDGET;
   private readonly players: PlayerSetup[] = NATION_ORDER.map((nation, i) => ({
     name: `Spieler ${i + 1}`,
     color: PLAYER_COLORS[i]!.hex,
@@ -71,6 +76,13 @@ export class SetupScreen implements Screen {
   }
 
   private render(): void {
+    const active = this.players.slice(0, this.count);
+    const problems = active.map((p, i) => {
+      const pr = fleetProblem(p.fleet, this.budget);
+      return pr ? `${p.name.trim() || `Spieler ${i + 1}`}: ${pr}` : null;
+    }).filter((x): x is string => x !== null);
+    const startBtn = button('Partie starten', () => this.start(), 'primary big-action');
+    startBtn.disabled = problems.length > 0;
     const playerRows = this.players.slice(0, this.count).map((p, i) => {
       const name = el('input', { class: 'text', type: 'text', value: p.name, maxlength: 16, enterkeyhint: 'done', autocomplete: 'off' });
       name.addEventListener('input', () => (p.name = name.value));
@@ -89,9 +101,10 @@ export class SetupScreen implements Screen {
         el('div', { class: 'label', text: 'Nation' }),
         el('div', { class: 'row wrap' }, ...NATION_ORDER.map((n) =>
           button(NATIONS[n].name, () => { p.nation = n; this.render(); }, `small ${p.nation === n ? 'active' : ''}`))),
+        this.fleetEditor(p, i),
       );
     });
-    const fleetText = DEFAULT_FLEET.map((c) => SHIP_CLASSES[c].name).join(', ');
+    const scroll = this.root.querySelector('.card')?.scrollTop ?? 0;
     this.root.replaceChildren(el('div', { class: 'card', style: 'width:min(720px,100%)' },
       el('h2', { text: 'Neue Partie' }),
       el('div', { class: 'row wrap', style: 'margin-bottom:10px;justify-content:space-between' },
@@ -109,18 +122,61 @@ export class SetupScreen implements Screen {
           button(t === 'random' ? 'Zufall' : TIME_LABEL[t], () => { this.time = t; this.render(); }, `small ${this.time === t ? 'active' : ''}`)),
         el('span', { class: 'label', style: 'margin-left:10px', text: 'Nebel des Krieges' }),
         button(this.fogOfWar ? 'An' : 'Aus', () => { this.fogOfWar = !this.fogOfWar; this.render(); }, `small ${this.fogOfWar ? 'active' : ''}`)),
+      el('div', { class: 'row wrap', style: 'margin-bottom:10px;gap:6px' },
+        el('span', { class: 'label', text: 'Flottenbudget' }),
+        ...FLEET_BUDGETS.map((b) => button(`${b} Pkt`, () => { this.budget = b; this.render(); }, `small ${this.budget === b ? 'active' : ''}`))),
       ...playerRows,
-      el('p', { text: `Flotte je Spieler: ${fleetText}. (Flottenbau mit Punktebudget folgt in Meilenstein 8.)` }),
+      problems.length > 0 ? el('p', { class: 'fleet-problem', text: problems.join(' ') }) : el('span', {}),
       el('div', { class: 'row', style: 'justify-content:space-between' },
         button('Zurück', this.onBackToMenu),
-        button('Partie starten', () => this.start(), 'primary big-action')),
+        startBtn),
     ));
+    const card = this.root.querySelector('.card');
+    if (card) card.scrollTop = scroll;
+  }
+
+  /** Flottenbau eines Spielers: Anzahl je Schiffsklasse, Punkte, Vorlagen. */
+  private fleetEditor(p: PlayerSetup, index: number): HTMLElement {
+    const cost = fleetCost(p.fleet);
+    const over = cost > this.budget;
+    const count = (id: ShipClassId): number => p.fleet.filter((c) => c === id).length;
+    const setCount = (id: ShipClassId, n: number): void => {
+      const others = p.fleet.filter((c) => c !== id);
+      // Reihenfolge der Formation: Gattungen in der Reihenfolge des ersten Auftretens
+      const at = p.fleet.indexOf(id);
+      const add = Array.from({ length: n }, () => id);
+      p.fleet = at < 0 ? [...others, ...add] : [...others.slice(0, at), ...add, ...others.slice(at)];
+      this.render();
+    };
+    const classRows = SHIP_CLASS_ORDER.map((id) => {
+      const spec = SHIP_CLASSES[id];
+      const n = count(id);
+      const minus = button('−', () => setCount(id, n - 1), 'small fleet-step');
+      minus.disabled = n === 0;
+      const plus = button('+', () => setCount(id, n + 1), 'small fleet-step');
+      plus.disabled = p.fleet.length >= MAX_FLEET_SIZE || cost + spec.points > this.budget;
+      return el('div', { class: `fleet-class ${n > 0 ? 'has' : ''}` },
+        el('div', { class: 'fleet-class-name' }, el('b', { text: spec.name.replace('Leichter ', 'L. ').replace('Schwerer ', 'S. ').replace('Flugzeugträger', 'Träger') }), el('span', { class: 'label', text: `${spec.points} Pkt` })),
+        el('div', { class: 'row' }, minus, el('span', { class: 'fleet-count', text: String(n) }), plus));
+    });
+    const presets = FLEET_PRESETS.map((pr) => {
+      const b = button(pr.name, () => { p.fleet = [...pr.fleet]; this.render(); }, 'small');
+      b.disabled = fleetCost(pr.fleet) > this.budget;
+      return b;
+    });
+    if (index > 0) presets.push(button('wie Spieler 1', () => { p.fleet = [...this.players[0]!.fleet]; this.render(); }, 'small'));
+    return el('div', { class: 'fleet-editor' },
+      el('div', { class: 'row', style: 'justify-content:space-between' },
+        el('span', { class: 'label', text: 'Flotte' }),
+        el('span', { class: `fleet-points ${over ? 'over' : ''}`, text: `${cost} / ${this.budget} Pkt · ${p.fleet.length} ${p.fleet.length === 1 ? 'Schiff' : 'Schiffe'}` })),
+      el('div', { class: 'fleet-grid' }, ...classRows),
+      el('div', { class: 'row wrap' }, el('span', { class: 'label', text: 'Vorlagen' }), ...presets));
   }
 
   private start(): void {
     const players = this.players.slice(0, this.count).map((p, i) => ({ ...p, name: p.name.trim() || `Spieler ${i + 1}` }));
     const seed = (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
-    this.onStart({ players, seed, options: { roundLimit: this.roundLimit, weather: this.weather, time: this.time, fogOfWar: this.fogOfWar } });
+    this.onStart({ players, seed, options: { roundLimit: this.roundLimit, weather: this.weather, time: this.time, fogOfWar: this.fogOfWar, budget: this.budget } });
   }
 
   onBack(): void {

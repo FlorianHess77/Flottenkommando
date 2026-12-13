@@ -3,6 +3,7 @@ import { App } from './app/app';
 import { watchLifecycle } from './platform/lifecycle';
 import { canInstall, enterFullscreenLandscape, initInstall, isStandalone, onInstallChange, promptInstall } from './platform/install';
 import { button, el } from './ui/dom';
+import { audio } from './platform/audio';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLElement;
@@ -65,7 +66,10 @@ function stop(): void {
   raf = 0;
 }
 
-watchLifecycle({ onPause: stop, onResume: start });
+watchLifecycle({ onPause: () => { stop(); audio.suspend(); }, onResume: () => { start(); audio.resume(); } });
+// Ton erst nach der ersten Berührung (Vorgabe der Browser)
+audio.setVolume(app.settings.volume);
+window.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
 const onResize = (): void => app.engine.resize();
 window.addEventListener('resize', onResize);
 window.addEventListener('orientationchange', () => window.setTimeout(onResize, 250));

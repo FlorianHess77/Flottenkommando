@@ -20,8 +20,17 @@ export function openSettingsDialog(
         el('div', { class: 'row' },
           button('An', () => { set(true); onChange(settings, false); render(); }, `small ${value ? 'active' : ''}`),
           button('Aus', () => { set(false); onChange(settings, false); render(); }, `small ${!value ? 'active' : ''}`)));
-    const volume = el('input', { type: 'range', min: 0, max: 100, step: 5, value: Math.round(settings.volume * 100), style: 'width:160px' });
-    volume.addEventListener('input', () => { settings.volume = Number(volume.value) / 100; onChange(settings, false); });
+    const setVolume = (v: number): void => { settings.volume = Math.round(Math.max(0, Math.min(1, v)) * 10) / 10; onChange(settings, false); render(); };
+    const volume = el('div', { class: 'row' },
+      button('−', () => setVolume(settings.volume - 0.1), 'small'),
+      el('span', { style: 'min-width:52px;text-align:center;font-weight:700', text: settings.volume <= 0 ? 'Aus' : `${Math.round(settings.volume * 100)} %` }),
+      button('+', () => setVolume(settings.volume + 0.1), 'small'));
+    const hintsBtn = button(settings.hintsSeen.length === 0 && !settings.tutorialDone ? 'Zurückgesetzt' : 'Zurücksetzen', () => {
+      settings.hintsSeen = [];
+      settings.tutorialDone = false;
+      onChange(settings, false);
+      render();
+    }, 'small');
     overlay.replaceChildren(el('div', { class: 'card', style: 'min-width:300px' },
       el('h2', { text: 'Einstellungen' }),
       el('div', { class: 'row', style: 'justify-content:space-between;margin:6px 0' }, el('span', { text: 'Lautstärke' }), volume),
@@ -36,6 +45,7 @@ export function openSettingsDialog(
             onChange(settings, true);
             render();
           }, `small ${q === settings.quality ? 'active' : ''}`)))),
+      el('div', { class: 'row', style: 'justify-content:space-between;margin:6px 0' }, el('span', { text: 'Einsteigerhinweise' }), hintsBtn),
       el('div', { class: 'row', style: 'justify-content:flex-end;margin-top:12px' }, button('Schließen', close, 'primary')),
     ));
   };

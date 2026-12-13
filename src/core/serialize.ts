@@ -67,6 +67,11 @@ export function deserializeGame(json: string): GameState {
     }
     data.version = 6;
   }
+  if (data.version === 6) {
+    // Rückblick zeichnet erst ab jetzt auf
+    data.history ??= [];
+    data.version = 7;
+  }
   if (data.version !== STATE_VERSION) throw new SaveFormatError(`Spielstand-Version ${String(data.version)} wird nicht unterstützt.`);
   if (!num(data.round) || !num(data.current) || !isObj(data.rng) || !num((data.rng as Record<string, unknown>).s)) {
     throw new SaveFormatError('Spielstand unvollständig (Runde/Zufallsgenerator).');
@@ -81,6 +86,7 @@ export function deserializeGame(json: string): GameState {
   if (!Array.isArray(data.ships)) throw new SaveFormatError('Schiffsliste fehlt.');
   if (!isObj(data.weather) || !Array.isArray(data.impacts)) throw new SaveFormatError('Wetter/Einschläge fehlen.');
   if (!Array.isArray(data.torpedoes) || !Array.isArray(data.lastRoundEvents)) throw new SaveFormatError('Torpedoliste fehlt.');
+  if (!Array.isArray(data.history)) throw new SaveFormatError('Schlachtverlauf fehlt.');
   if (!Array.isArray(data.smoke) || !Array.isArray(data.contacts) || !Array.isArray(data.squadrons)) throw new SaveFormatError('Rauch/Kontakte/Staffeln fehlen.');
   for (const q of data.squadrons) {
     if (!isObj(q) || typeof q.id !== 'string' || !num(q.x) || !num(q.y) || !num(q.planes) || !['deck', 'outbound', 'patrol', 'returning'].includes(String(q.status))) {

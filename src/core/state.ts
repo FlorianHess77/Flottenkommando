@@ -7,8 +7,9 @@ import type { ShipClassId, WeaponGroupId } from './config/ships';
 import type { NationId } from './config/nations';
 import type { MotionOrders, MotionState } from './kinematics';
 import type { RngState } from './rng';
+import type { HistoryRound } from './history';
 
-export const STATE_VERSION = 6;
+export const STATE_VERSION = 7;
 
 export type PlayerId = number;
 
@@ -270,6 +271,8 @@ export interface GameOptions {
   fogOfWar?: boolean;
   weather?: WeatherPreset;
   time?: TimeOfDay | 'random';
+  /** Punktebudget des Flottenbaus (nur zur Anzeige/Prüfung beim Start) */
+  budget?: number;
 }
 
 export interface GameState {
@@ -292,6 +295,8 @@ export interface GameState {
   smoke: SmokeCloud[];
   contacts: Contact[];
   squadrons: SquadronState[];
+  /** Schlachtverlauf für den Rückblick */
+  history: HistoryRound[];
   /** Gewinner (Spieler-ID) oder null bei Unentschieden; nur in Phase gameOver gesetzt */
   winner: PlayerId | null;
   /** Fortlaufender Zähler für eindeutige IDs */

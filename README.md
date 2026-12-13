@@ -3,12 +3,14 @@
 Rundenbasiertes 3D-Seekriegsspiel im Zweiten Weltkrieg, als installierbare Web-App (PWA)
 für **Android** (Chrome). Auf dem iPhone über Safari läuft sie ebenfalls. 2–4 Spieler spielen jeder gegen jeden an einem Gerät (Hot-Seat).
 
-> **Stand: Meilenstein 7 von 8.** Hot-Seat-Partien für 2–4 Spieler mit Bewegungsplanung,
+> **Stand: alle 8 Meilensteine fertig.** Hot-Seat-Partien für 2–4 Spieler mit Flottenbau nach Punktebudget, Bewegungsplanung,
 > Artillerie mit echter Ballistik und Panzerdurchschlag, einem Schadensmodell mit
 > Bränden, Wassereinbruch, Schlagseite, Schadenskontrolle und sichtbarem Sinken,
 > Torpedos, die über mehrere Runden laufen, tauchenden U-Booten, Sonar und Wasserbomben,
 > Wetter, Tageszeit, Nebel des Krieges und Rauchschirmen sowie Flugzeugträgern mit
-> Torpedobombern, Sturzkampfbombern, Jägern und Flak.
+> Torpedobombern, Sturzkampfbombern, Jägern und Flak. Am Rundenende laufen Torpedos und
+> Flugzeuge in einer eigenen Zwischensequenz mit Torpedokamera; am Ende der Partie gibt es einen
+> Video-Rückblick der ganzen Schlacht. Dazu Anleitung, Einsteigerhinweise und synthetisierter Ton.
 
 ## Spielen
 
@@ -36,8 +38,13 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
 
 ### Spielablauf
 
-1. **Hauptmenü → Neue Partie:** Spielerzahl (2–4), Namen, Farben, Nationen und optional ein
-   Rundenlimit wählen.
+1. **Hauptmenü → Neue Partie:** Spielerzahl (2–4), Namen, Farben, Nationen, Wetter, Tageszeit,
+   Nebel des Krieges und optional ein Rundenlimit wählen. **Flottenbau:** Budget wählen
+   (800 / 1000 / 1250 / 1500 Punkte), dann je Spieler mit **− / +** die Anzahl jeder Schiffsklasse
+   einstellen (Zerstörer 100, Leichter Kreuzer 180, Schwerer Kreuzer 240, Schlachtschiff 400,
+   U-Boot 120, Flugzeugträger 380 Punkte; höchstens 8 Schiffe) oder eine **Vorlage** wählen
+   (Ausgewogen, Schlachtlinie, Trägerverband, Kreuzergeschwader, Wolfsrudel, Kleiner Verband).
+   „wie Spieler 1“ übernimmt die Flotte des ersten Spielers. Wer neu ist: **Anleitung** im Hauptmenü.
 2. **Übergabe:** Vor jedem Zug verdeckt ein Bildschirm alles: „Gib das Gerät an …“. Erst wenn
    der richtige Spieler tippt, geht es weiter.
 3. **Bewegung planen:** Für jedes eigene Schiff (Wechsel mit ◀ ▶ oder durch Antippen des
@@ -72,9 +79,11 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    detonieren sie. Ein Wurf pro Zug.
 6. Haben alle Spieler gezogen, wird das **Rundenende** aufgelöst: Brände wüten, Wasser dringt
    durch Lecks ein, die Schadenskontrolle löscht, dichtet ab, pumpt, flutet gegen und repariert
-   und alle Torpedos laufen eine Minute weiter. Dann beginnt die nächste Runde. Nach der
-   Übergabe sieht jeder Spieler die Torpedoläufe des Rundenendes als kurze Wiedergabe mit den
-   Treffern, und Schiffe, die dabei sinken, gehen unter.
+   und alle Torpedos laufen eine Minute weiter. Das zeigt eine **eigene Zwischensequenz** direkt
+   nach dem Zug des letzten Spielers (vor der Übergabe): Die **Torpedokamera** schaltet sich
+   automatisch ein, folgt jedem Torpedofächer knapp über dem Wasser und zeigt die Einschläge;
+   danach folgen die Luftangriffe. **Überspringen ⏭** beendet sie sofort. Dann beginnt die nächste
+   Runde.
    **U-Boote** haben in der Bewegungsplanung die Leiste **Tauchen**: Auftauchen,
    Sehrohrtiefe (12 m) oder Tief (45 m). Getaucht fahren sie höchstens 7,5 kn, sind für Granaten
    unerreichbar und für den Gegner unsichtbar. Ausnahmen: Sonar eines Zerstörers (1,5 km) und auf
@@ -102,11 +111,18 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    landen. Ein angetipptes Schiff wird verfolgt, solange es gesehen wird. Kommt die Staffel an und
    findet kein Ziel im Umkreis von 1,5 km, kehrt sie um. Jäger patrouillieren 3 Runden über dem
    angetippten Punkt und fangen gegnerische Staffeln ab. Eine Staffel in der Luft wählst du aus und
-   holst sie mit **RÜCKRUF** zurück. Nach der Übergabe siehst du die Flüge als Wiedergabe mit den
-   Angriffen. **Flak:** Alle Schiffe schießen automatisch auf gegnerische Flugzeuge in 1,8 km
+   holst sie mit **RÜCKRUF** zurück. Die Flüge und Angriffe siehst du in der Zwischensequenz des
+   Rundenendes. **Flak:** Alle Schiffe schießen automatisch auf gegnerische Flugzeuge in 1,8 km
    Umkreis, beim Angriffsanflug besonders stark. Begleitschiffe schützen also ihren Verband.
 11. **Sieg:** Es gewinnt, wer als Letzter schwimmende Schiffe hat. Mit Rundenlimit gewinnt nach der
    letzten Runde die meiste versenkte Tonnage (bei Gleichstand die meiste verbliebene).
+12. **Video-Rückblick:** Am Ende zeigt **▶ Video-Rückblick** die ganze Schlacht ohne Pausen: Alle
+   Züge einer Runde laufen gleichzeitig (6 s je Runde), dann Salven, Torpedos und Flugzeuge,
+   versenkte Schiffe gehen unter. Die Kamera wechselt zwischen Übersicht, mitfahrender Kamera und
+   Nahaufnahmen von Salven und Versenkungen; Wischen übernimmt sie von Hand, **Auto-Kamera**
+   gibt sie zurück. Tempo 1× / 2× / 4×, Pause, Spulen durch Tippen auf den Fortschrittsbalken.
+   **Als Video speichern** nimmt den Rückblick von vorn als WebM-Video auf und bietet es zum
+   Teilen an (bzw. lädt es herunter).
 
 Der Spielstand wird nach **jeder Aktion** gespeichert (IndexedDB). Wird die App geschlossen, auch
 mitten in einer Animation, geht es über **Partie fortsetzen** an derselben Stelle weiter. Zuerst
@@ -154,7 +170,7 @@ src/
     config/        ZENTRALE KONFIGURATION: ships.ts (Schiffsklassen), nations.ts
     kinematics.ts  Fahrdynamik (Telegraf, Ruder, Wendekreis, Kartenrand)
     state.ts       Spielzustand (reines JSON)
-    setup.ts       Neue Partie, Startaufstellung
+    setup.ts       Neue Partie, Startaufstellung, Flottenbau (Budget, Vorlagen)
     turn.ts        Zugablauf, Bewegung ausführen, Rundenende, Sieg
     collision.ts   Kollisionen (Kapsel-Modell) und Kollisionsschaden
     damage.ts      Schadensmodell: Treffer, Brände, Lecks, Schlagseite, Schadenskontrolle
@@ -162,13 +178,15 @@ src/
     weather.ts     Wetter, Tageszeit, Sichtweite
     visibility.ts  Nebel des Krieges: Sicht, Rauch, letzte bekannte Positionen
     air.ts         Flugzeugträger, Staffeln, Luftangriffe, Luftkampf, Flak
+    history.ts     Schlachtverlauf für den Video-Rückblick
     serialize.ts   Speichern/Laden mit Prüfung
     rng.ts         Seed-Zufallsgenerator (Zustand = eine Zahl, im Spielstand speicherbar)
     units.ts       Einheiten, Kartengröße, Rundenlänge
   render/          Darstellung (Three.js): liest nur Zustände, schreibt nie in die Logik
-  ui/              DOM-Oberfläche
-  platform/        Lebenszyklus (Pause im Hintergrund), Einstellungen, später Speicher
-  app/             Bildschirme: Menü, Partie einrichten, Spiel (Hot-Seat), Testfahrt
+                   (replay.ts: Abspieler des Video-Rückblicks)
+  ui/              DOM-Oberfläche, Anleitung und Hinweise (tutorial.ts)
+  platform/        Lebenszyklus, Einstellungen, Speicher (IndexedDB), Ton (audio.ts)
+  app/             Bildschirme: Menü, Partie einrichten, Spiel (Hot-Seat), Rückblick, Testfahrt
 tests/             Vitest-Unit-Tests
 ```
 
@@ -212,8 +230,8 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   Kollisionen sinken nicht automatisch, können ein Schiff aber über die Struktur versenken.
 - Start: Jeder Spieler beginnt am Kartenrand (Spieler 1 im Süden, die anderen gleichmäßig
   verteilt) in Dwarslinie mit 750 m Abstand, alle mit halber Fahrt Richtung Kartenmitte.
-- Standardflotte bis zum Flottenbau (Meilenstein 8): Flugzeugträger, Schlachtschiff, Schwerer
-  Kreuzer, Zerstörer, U-Boot (damit sich alle Waffen testen lassen).
+- Standardflotte „Ausgewogen“: Flugzeugträger, Schlachtschiff, Schwerer Kreuzer, Zerstörer,
+  U-Boot (1240 Punkte, daher Standardbudget 1250).
 - Der Übergabebildschirm ist undurchsichtig. Nach einem Neustart der App erscheint immer zuerst
   die Übergabe, damit niemand fremde Planungen sieht.
 - Die Android-Zurück-Taste öffnet das Pausenmenü, statt die App zu schließen.
@@ -356,6 +374,28 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   sieht auch ihr Spieler.
 - Spielstände aus Meilenstein 5 werden übernommen (Tag, klares Wetter, Träger mit vollen Staffeln).
 
+**Flottenbau, Zwischensequenz, Rückblick, Ton (Meilenstein 8)**
+- Punktebudget gilt für alle Spieler gleich; höchstens 8 Schiffe je Flotte (Übersicht und
+  Leistung auf dem Handy). Die Startformation folgt der Reihenfolge im Flottenbau.
+- Zwischensequenz Rundenende: Torpedos derselben Salve werden zusammen gezeigt, Salven
+  nacheinander (Treffer zuerst, höchstens 4 Abschnitte). **Mit Nebel des Krieges** zeigt sie nur
+  Torpedoläufe mit Treffer und Luftangriffe, also was ohnehin jeder bemerkt – sonst würde der
+  Spieler am Gerät fremde Fehlschüsse und Positionen sehen. Getroffene Schiffe sind dabei kurz für
+  alle sichtbar. Ohne Nebel des Krieges zeigt sie alle Läufe und Flüge.
+- Schlachtverlauf: Für den Rückblick speichert das Spiel je Runde die Fahrwege (alle 5 s eine
+  Position), Salven mit Einschlägen, Torpedostarts, Wasserbomben und die Ereignisse des
+  Rundenendes (gerundet, rund 1,5 kB je Runde). Er steckt im Spielstand (Version 7); ältere
+  Spielstände bekommen einen leeren Verlauf.
+- Das Video enthält nur die 3D-Szene (ohne Bedienleisten). Format WebM (VP9/VP8), 30 Bilder/s;
+  Chrome auf Android kann es teilen oder speichern.
+- Ton: komplett mit Web Audio synthetisiert (Rauschen und Oszillatoren, keine Audiodateien):
+  Geschützdonner nach Kaliber, Fontänen, Explosionen, Flugzeugmotoren, Meeres- und Regenrauschen
+  nach Seegang und Wetter, Klick bei Tasten. Leiser mit der Entfernung zur Kamera, leicht
+  verzögert (Schalllaufzeit, gedeckelt). Startet erst nach der ersten Berührung (Browser-Vorgabe).
+- Einstellungen: Lautstärke in 10-%-Schritten mit − / + (keine Schieberegler, siehe oben),
+  Einsteigerhinweise zurücksetzen. Hinweise erscheinen je Thema einmal (Planung, Feuer, Torpedos,
+  Flugzeuge, Zwischensequenz).
+
 **Nationen**
 - Alle vier Nationen haben **identische Schiffswerte**, damit das Spiel ausgeglichen bleibt. Sie
   unterscheiden sich in Anstrich und Schiffsnamen. Die Spielerfarbe erscheint als Band am
@@ -383,7 +423,7 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 - Chromes Installationsaufforderung (`beforeinstallprompt`) wird abgefangen und als eigener
   Knopf „App installieren“ angeboten.
 - Geht die App in den Hintergrund (`visibilitychange`, `pagehide`), stoppt die Render-Schleife
-  sofort. Ab Meilenstein 8 wird dann auch der Ton angehalten.
+  sofort, und der Ton wird angehalten.
 - Einstellungen werden in `localStorage` gespeichert, Spielstände ab Meilenstein 2 in IndexedDB.
 - Der Service Worker (Workbox) speichert alle Dateien vorab für den Offline-Betrieb und
   aktualisiert sich automatisch.
@@ -403,4 +443,4 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 5. ✅ Torpedos, U-Boote, Sonar, Wasserbomben
 6. ✅ Wetter, Wind, Sichtweite, Nebel des Krieges, Rauch
 7. ✅ Flugzeugträger und Staffeln, Flak
-8. ⬜ Flottenbau, Menüs, Einstellungen, Tutorial, Sound, Feinschliff
+8. ✅ Flottenbau, Menüs, Einstellungen, Anleitung, Ton, Zwischensequenz Rundenende, Video-Rückblick
