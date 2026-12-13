@@ -49,7 +49,7 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    (**AP** = Panzergranate, **HE** = Sprenggranate). Unten **Seite** (Richtung, ±1° / ±0,1°) und
    **Höhe** (Rohrerhöhung, ±0,5° / ±0,02°) einstellen; die Knöpfe lassen sich gedrückt halten
    und werden dabei schneller. Die
-   weiße Linie zeigt die Schussrichtung, darunter steht die errechnete Schussweite. Antippen
+   weiße Linie zeigt nur die Schussrichtung (immer gleich lang, sie verrät die Weite nicht). Antippen
    eines Gegners richtet die Seite auf ihn aus. **FEUER!** schießt eine Salve; die Kamera folgt den
    Granaten (überspringbar). Jede Gruppe hat pro Zug eine begrenzte Zahl Salven. Die eigenen
    Einschläge bleiben als Markierungen stehen (orange = Treffer, weiß = Fehlschuss), so dass man sich
@@ -193,7 +193,9 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   durchschlagen (Durchschuss, wenig Schaden). HE durchschlägt nur etwa Kaliber/6, richtet aber auch
   ohne Durchschlag Schaden an.
 - Eigenbeschuss ist möglich: Granaten treffen jedes Schiff auf ihrer Bahn.
-- Zielhilfe (Einstellungen, standardmäßig aus): zeigt den berechneten Einschlagpunkt als
+- Ohne Zielhilfe wird die Schussweite nirgends angezeigt; nur die Entfernung zu einem angetippten
+  Ziel steht unten. Die Schusslinie hat immer die Länge der maximalen Reichweite.
+- Zielhilfe (Einstellungen, standardmäßig aus): zeigt die Schussweite und den berechneten Einschlagpunkt als
   Fadenkreuz und bietet den Knopf „Auf Ziel“. Ohne sie schießt man sich wie in Atlantic Fleet
   über die Einschlagmarkierungen ein.
 - Einschlagmarkierungen sind nur für ihren Besitzer sichtbar und bleiben bis zum Ende der folgenden Runde stehen.

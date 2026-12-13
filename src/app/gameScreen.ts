@@ -406,6 +406,10 @@ export class GameScreen implements Screen {
     this.right.replaceChildren();
     this.action.replaceChildren(button('Überspringen ⏭', () => this.world.finishAnimation(), 'big-action'));
     void this.world.playMovement(result.paths, MOVE_ANIM_SECONDS).then(() => {
+      // Kamera auf die Endposition des gewählten Schiffs (auch nach „Überspringen“)
+      this.engine.rig.follow = null;
+      const m = this.selected ? this.world.displayMotion(this.selected) : null;
+      if (m) this.engine.rig.setTarget(toWorld(m.x, m.y, new THREE.Vector3()));
       for (const c of result.collisions) {
         const a = this.state.ships.find((s) => s.id === c.a), b = this.state.ships.find((s) => s.id === c.b);
         this.toast(`Kollision: ${a?.name ?? '?'} und ${b?.name ?? '?'}!`);

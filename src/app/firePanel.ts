@@ -173,14 +173,18 @@ export class FirePanel {
     }
     const r = this.rangeCache.range;
     const tgt = this.target ? this.d.getState().ships.find((s) => s.id === this.target && !s.sunk) : null;
-    const lines = [`Schussweite ≈ ${(r / 1000).toFixed(3)} km`];
+    // Ohne Zielhilfe wird die Schussweite nicht verraten: man schießt sich über die Einschläge ein
+    const assist = this.d.settings().aimAssist;
+    const lines = assist ? [`Schussweite ≈ ${(r / 1000).toFixed(3)} km`] : [];
     if (tgt) {
       const dist = Math.hypot(tgt.motion.x - ship.motion.x, tgt.motion.y - ship.motion.y);
       lines.push(`Ziel ${tgt.name}: ${(dist / 1000).toFixed(3)} km`);
     }
     this.valueEls.range.replaceChildren(...lines.map((l) => el('div', { text: l })));
-    this.d.world.setAimLine({ x: ship.motion.x, y: ship.motion.y }, aim.bearing, Math.min(r, cachedMaxRange(gun)), cachedMaxRange(gun));
-    this.d.world.setCrosshair(this.d.settings().aimAssist ? this.predictImpact(ship, gun, aim) : null);
+    // Richtungslinie mit fester Länge (maximale Reichweite) – unabhängig von der Rohrerhöhung
+    const len = cachedMaxRange(gun);
+    this.d.world.setAimLine({ x: ship.motion.x, y: ship.motion.y }, aim.bearing, len, len);
+    this.d.world.setCrosshair(assist ? this.predictImpact(ship, gun, aim) : null);
   }
 
   private muzzleHeight(ship: ShipState): number {
