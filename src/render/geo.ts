@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /**
  * Kleiner Baukasten für Low-Poly-Geometrie mit Vertexfarben. Alle Teile werden zu
- * einer einzigen Geometrie zusammengefasst (wenige Draw Calls → gut für das iPhone).
+ * einer einzigen Geometrie zusammengefasst (wenige Draw Calls → gut für Mobilgeräte).
  */
 export class GeoBuilder {
   private readonly pos: number[] = [];

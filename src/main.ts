@@ -3,6 +3,7 @@ import { Engine } from './render/engine';
 import { Sandbox } from './app/sandbox';
 import { loadSettings, saveSettings, type Settings } from './platform/settings';
 import { watchLifecycle } from './platform/lifecycle';
+import { canInstall, enterFullscreenLandscape, initInstall, isStandalone, onInstallChange, promptInstall } from './platform/install';
 import { button, el } from './ui/dom';
 import type { Quality } from './render/ocean';
 
@@ -15,8 +16,19 @@ let sandbox = new Sandbox(engine, ui, openSettings);
 let running = true;
 let last = performance.now();
 let raf = 0;
-const fpsEl = el('div', { class: 'fps hud-bottom-left' });
-ui.append(fpsEl);
+const fpsEl = el('div', { class: 'fps' });
+const installBtn = button('App installieren', () => void promptInstall(), 'small primary');
+const fullscreenBtn = button('Vollbild', () => void enterFullscreenLandscape(), 'small');
+ui.append(el('div', { class: 'hud-bottom-left col', style: 'align-items:flex-start' }, installBtn, fullscreenBtn, fpsEl));
+function updatePlatformButtons(): void {
+  installBtn.style.display = canInstall() && !isStandalone() ? '' : 'none';
+  fullscreenBtn.style.display = !isStandalone() && document.fullscreenEnabled && !document.fullscreenElement ? '' : 'none';
+}
+initInstall();
+onInstallChange(updatePlatformButtons);
+document.addEventListener('fullscreenchange', () => { updatePlatformButtons(); window.setTimeout(onResizeLater, 100); });
+updatePlatformButtons();
+function onResizeLater(): void { engine.resize(); }
 let frames = 0;
 let fpsTime = 0;
 

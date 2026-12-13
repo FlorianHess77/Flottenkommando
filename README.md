@@ -1,7 +1,7 @@
 # Flottenkommando
 
 Rundenbasiertes 3D-Seekriegsspiel im Zweiten Weltkrieg, als installierbare Web-App (PWA)
-fürs iPhone. 2–4 Spieler spielen jeder gegen jeden an einem Gerät (Hot-Seat).
+für **Android** (Chrome). Auf dem iPhone über Safari läuft sie ebenfalls. 2–4 Spieler spielen jeder gegen jeden an einem Gerät (Hot-Seat).
 
 > **Stand: Meilenstein 1 von 8.** Projektgerüst, 3D-Meer, Kamera, ein steuerbares Schiff im
 > Testmodus („Testfahrt“), PWA-Grundlage und automatisches Deployment.
@@ -10,15 +10,25 @@ fürs iPhone. 2–4 Spieler spielen jeder gegen jeden an einem Gerät (Hot-Seat)
 
 Online: `https://florianhess77.github.io/Flottenkommando/`
 
-### Installation auf dem iPhone
+### Installation auf Android
 
-1. Die Adresse oben in **Safari** öffnen.
-2. Unten auf **Teilen** (Quadrat mit Pfeil) tippen.
-3. **Zum Home-Bildschirm** wählen und bestätigen.
-4. Die App über das neue Symbol starten. Sie läuft dann im Vollbild und auch **offline**:
-   Beim ersten Start werden alle Dateien zwischengespeichert.
+1. Die Adresse oben in **Chrome** öffnen.
+2. Entweder unten links auf **App installieren** tippen (der Knopf erscheint, sobald Chrome die
+   App für installierbar hält), oder im Chrome-Menü **⋮** den Eintrag **App installieren**
+   (bzw. **Zum Startbildschirm hinzufügen**) wählen.
+3. Die App über das neue Symbol starten. Sie läuft dann im Vollbild, fest im Querformat und
+   auch **offline**: Beim ersten Start werden alle Dateien zwischengespeichert.
 
-Das Spiel ist für das **Querformat** gebaut. Im Hochformat erscheint der Hinweis, das Gerät zu drehen.
+Ohne Installation schaltet der Knopf **Vollbild** im Browser-Tab Vollbild und
+Querformat-Sperre ein.
+
+<details><summary>Installation auf dem iPhone (optional)</summary>
+
+Die Adresse in **Safari** öffnen, auf **Teilen** tippen, **Zum Home-Bildschirm** wählen und die
+App über das neue Symbol starten.
+</details>
+
+Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt (etwa im Browser-Tab), erscheint im Hochformat der Hinweis, das Gerät zu drehen.
 
 ### Bedienung (Stand Meilenstein 1)
 
@@ -42,7 +52,7 @@ Am Desktop gilt: linke Maustaste dreht, rechte Maustaste verschiebt, das Mausrad
 
 ```bash
 npm install
-npm run dev        # Entwicklungsserver (im WLAN auch vom iPhone erreichbar)
+npm run dev        # Entwicklungsserver (im WLAN auch vom Handy erreichbar)
 npm test           # Unit-Tests (Vitest)
 npm run build      # Typprüfung + Produktions-Build nach dist/
 npm run preview    # Produktions-Build lokal ansehen
@@ -111,14 +121,22 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   Pixel berechnet, und kurze Wellen werden mit der Entfernung ausgeblendet (keine Gittermuster).
   Dieselbe Wellenformel läuft in TypeScript für das Schaukeln der Schiffe.
 - Schiffe sind zur Laufzeit erzeugte Low-Poly-Modelle mit Vertexfarben: ein Draw Call für den
-  Rumpf, dazu je einer pro drehbarem Turm.
+  Rumpf, dazu je einer pro drehbarem Turm. Das hält die Last auch auf schwächeren
+  Android-Geräten gering.
 - Qualitätsstufen ändern Pixeldichte (1 / 1,5 / 2), Antialiasing, Feinheit des Meeresgitters und
   die Kräuselwellen.
-- Keine Schatten (zu teuer auf dem iPhone).
+- Keine Schatten (zu teuer auf Mittelklasse-Handys).
 - Kartenmodus: Das Meer wird zur Seekarte mit 1-km-Gitter und Rand, Schiffe erscheinen als
   bildschirmfeste Pfeile. Die Pfeile erscheinen auch, wenn man weit herauszoomt.
 
 **Plattform**
+- **Zielplattform ist Chrome auf Android.** Getestet wird in einer Pixel-7-Emulation im
+  Querformat. Da nur Web-Standards zum Einsatz kommen, läuft das Spiel auch in Safari auf iOS.
+- Das Manifest verlangt `display: fullscreen` und `orientation: landscape`: Die installierte App
+  verdeckt die Systemleisten und bleibt im Querformat. Im Browser-Tab übernimmt das der Knopf
+  „Vollbild“ (Fullscreen-API plus `screen.orientation.lock`).
+- Chromes Installationsaufforderung (`beforeinstallprompt`) wird abgefangen und als eigener
+  Knopf „App installieren“ angeboten.
 - Geht die App in den Hintergrund (`visibilitychange`, `pagehide`), stoppt die Render-Schleife
   sofort. Ab Meilenstein 8 wird dann auch der Ton angehalten.
 - Einstellungen werden in `localStorage` gespeichert, Spielstände ab Meilenstein 2 in IndexedDB.
