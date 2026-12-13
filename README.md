@@ -38,10 +38,12 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
 2. **Übergabe:** Vor jedem Zug verdeckt ein Bildschirm alles: „Gib das Gerät an …“. Erst wenn
    der richtige Spieler tippt, geht es weiter.
 3. **Bewegung planen:** Für jedes eigene Schiff (Wechsel mit ◀ ▶ oder durch Antippen des
-   Schiffs) Fahrtstufe (rechts) und Ruder (unten) einstellen. Alternativ aufs Wasser tippen:
-   Das Schiff steuert dann diesen Kurs an. Die **gelbe Linie** zeigt den Weg der nächsten Minute
+   Schiffs) Fahrtstufe (rechts) und Ruder (unten) einstellen: **‹ ›** ändern die Ruderlage um 1°,
+   **« »** um 5°, gedrückt halten wiederholt; **Bb 35 / Mitte / Stb 35** setzen sie direkt.
+   Alternativ aufs Wasser tippen: Das Schiff steuert dann diesen Kurs an, und die Pfeile
+   verstellen den Kurs um 1° bzw. 10°. **Ruder** schaltet zurück auf feste Ruderlage. Die **gelbe Linie** zeigt den Weg der nächsten Minute
    inklusive Beschleunigung und Wendekreis, die gestrichelte Linie die Minute danach.
-4. **Ausführen ▶:** Alle eigenen Schiffe fahren gleichzeitig. Die Animation dauert etwa 5 Sekunden
+4. **Ausführen ▶:** Alle eigenen Schiffe fahren gleichzeitig. Die Animation dauert etwa 9 Sekunden
    und lässt sich überspringen. Bei Kollisionen erhalten beide Schiffe Schaden.
 5. **Feuer:** Rechts eine Waffengruppe wählen (Haupt-/Mittelartillerie) und die Munition
    (**AP** = Panzergranate, **HE** = Sprenggranate). Unten **Seite** (Richtung, ±5° / ±0,5°) und
@@ -160,6 +162,9 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 - Der Übergabebildschirm ist undurchsichtig. Nach einem Neustart der App erscheint immer zuerst
   die Übergabe, damit niemand fremde Planungen sieht.
 - Die Android-Zurück-Taste öffnet das Pausenmenü, statt die App zu schließen.
+- Keine Schieberegler: Wischbewegungen am unteren Bildschirmrand lösen auf Android die
+  Systemgeste aus (App verlassen). Alle Einstellungen laufen über Tasten, und die untere
+  Leiste hält Abstand zum Rand.
 
 **Artillerie (Meilenstein 3)**
 - Echte Flugbahn: Schwerkraft, quadratischer Luftwiderstand (abhängig von Kaliber und

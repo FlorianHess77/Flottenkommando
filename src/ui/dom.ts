@@ -32,3 +32,26 @@ export function button(label: string, onClick: () => void, cls = ''): HTMLButton
 export function clear(node: HTMLElement): void {
   while (node.firstChild) node.removeChild(node.firstChild);
 }
+
+/** Knopf, der bei gedrückt gehaltenem Finger wiederholt auslöst. */
+export function repeatButton(label: string, fn: () => void, cls = 'small'): HTMLButtonElement {
+  const b = el('button', { class: `btn ${cls}`, type: 'button' }, label);
+  let timer = 0;
+  let interval = 0;
+  const stop = (): void => {
+    window.clearTimeout(timer);
+    window.clearInterval(interval);
+  };
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    fn();
+    stop();
+    timer = window.setTimeout(() => { interval = window.setInterval(fn, 70); }, 380);
+  });
+  b.addEventListener('pointerup', stop);
+  b.addEventListener('pointerleave', stop);
+  b.addEventListener('pointercancel', stop);
+  b.addEventListener('click', (e) => e.stopPropagation());
+  return b;
+}

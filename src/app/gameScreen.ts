@@ -5,12 +5,12 @@ import {
 } from '../core/kinematics';
 import { currentPlayer, playerById, shipsOf, type GameState, type LogEntry, type ShipState } from '../core/state';
 import { endTurn, executeMovement, setOrders } from '../core/turn';
-import { headingToDegrees, msToKnots, wrapAngle } from '../core/units';
+import { DEG, headingToDegrees, msToKnots, wrapAngle } from '../core/units';
 import type { Engine } from '../render/engine';
 import { WorldView } from '../render/world';
 import { Effects } from '../render/effects';
 import { toWorld } from '../render/shipView';
-import { button, el } from '../ui/dom';
+import { button, el, repeatButton } from '../ui/dom';
 import type { Screen } from './screen';
 import { FirePanel } from './firePanel';
 import type { Settings } from '../platform/settings';
@@ -26,7 +26,7 @@ export interface GameScreenDeps {
 type UiMode = 'handover' | 'plan' | 'animating' | 'fire' | 'over';
 
 /** Dauer der Bewegungsanimation (Echtzeit) für eine Spielminute. */
-const MOVE_ANIM_SECONDS = 5;
+const MOVE_ANIM_SECONDS = 9;
 
 export function colorCss(hex: number): string {
   return `#${hex.toString(16).padStart(6, '0')}`;
@@ -192,22 +192,33 @@ export class GameScreen implements Screen {
         button(TELEGRAPH_LABEL[t], () => this.changeOrders({ ...orders, telegraph: t }), `small ${orders.telegraph === t ? 'active' : ''}`)));
     this.right.replaceChildren(telegraph);
 
-    const slider = el('input', { type: 'range', min: -35, max: 35, step: 5,
-      value: orders.helm.mode === 'rudder' ? Math.round(orders.helm.rudder * 35) : 0 });
+    // Ruder bzw. Zielkurs in feinen Schritten (kein Schieberegler: Wischen am unteren
+    // Bildschirmrand löst auf Android sonst die Systemgeste aus).
     const valueLabel = el('div', { class: 'rudder-value', text: helmText(orders.helm) });
-    slider.addEventListener('input', () => {
-      const helm: HelmOrder = { mode: 'rudder', rudder: Number(slider.value) / 35 };
+    const step = (fine: number, coarse: number, big: boolean, dir: number): void => {
+      const cur = this.selectedShip()?.orders;
+      if (!cur) return;
+      let helm: HelmOrder;
+      if (cur.helm.mode === 'course') {
+        helm = { mode: 'course', course: wrapAngle(cur.helm.course + dir * (big ? coarse : fine) * DEG) };
+      } else {
+        const deg = Math.max(-35, Math.min(35, Math.round(cur.helm.rudder * 35) + dir * (big ? 5 : 1)));
+        helm = { mode: 'rudder', rudder: deg / 35 };
+      }
       valueLabel.textContent = helmText(helm);
-      this.changeOrders({ ...this.selectedShip()!.orders, helm }, false);
-    });
-    slider.addEventListener('change', () => this.renderPlanHud());
+      this.changeOrders({ ...cur, helm }, false);
+    };
+    const courseMode = orders.helm.mode === 'course';
     this.bottom.replaceChildren(el('div', { class: 'panel rudder-panel' },
-      el('span', { class: 'label', text: 'Ruder' }),
-      button('Bb', () => this.changeOrders({ ...orders, helm: { mode: 'rudder', rudder: -1 } }), 'small'),
-      slider,
-      button('Stb', () => this.changeOrders({ ...orders, helm: { mode: 'rudder', rudder: 1 } }), 'small'),
+      courseMode ? null : el('span', { class: 'label', text: 'Ruder' }),
+      repeatButton('«', () => step(1, 10, true, -1)),
+      repeatButton('‹', () => step(1, 10, false, -1)),
       valueLabel,
-      button('Mitte', () => this.changeOrders({ ...orders, helm: { mode: 'rudder', rudder: 0 } }), 'small')));
+      repeatButton('›', () => step(1, 10, false, 1)),
+      repeatButton('»', () => step(1, 10, true, 1)),
+      courseMode ? null : button('Bb 35', () => this.changeOrders({ ...orders, helm: { mode: 'rudder', rudder: -1 } }), 'small'),
+      button(courseMode ? 'Ruder' : 'Mitte', () => this.changeOrders({ ...orders, helm: { mode: 'rudder', rudder: 0 } }), 'small'),
+      courseMode ? null : button('Stb 35', () => this.changeOrders({ ...orders, helm: { mode: 'rudder', rudder: 1 } }), 'small')));
   }
 
   private infoPanel(ship: ShipState): HTMLElement {

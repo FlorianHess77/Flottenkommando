@@ -23,6 +23,8 @@ export class CameraRig {
   private saved: { yaw: number; pitch: number; distance: number } | null = null;
   /** Objekt, dem die Kamera folgt (wird pro Frame vom Aufrufer gesetzt). */
   follow: THREE.Vector3 | null = null;
+  /** Nachführrate der Kamera (1/s). Für ruhige Kamerafahrten kleiner setzen. */
+  rate = 8;
   minDistance = 40;
   maxDistance = 16000;
 
@@ -103,11 +105,11 @@ export class CameraRig {
 
   update(dt: number, groundHeight = 0): void {
     if (this.follow) this.goalTarget.copy(this.follow);
-    const k = 1 - Math.exp(-dt * 8);
+    const k = 1 - Math.exp(-dt * this.rate);
     this.yaw += (this.goalYaw - this.yaw) * k;
     this.pitch += (this.goalPitch - this.pitch) * k;
     this.distance += (this.goalDistance - this.distance) * k;
-    this.target.lerp(this.goalTarget, this.follow ? 1 - Math.exp(-dt * 12) : k);
+    this.target.lerp(this.goalTarget, this.follow ? 1 - Math.exp(-dt * this.rate * 1.5) : k);
     const cp = Math.cos(this.pitch);
     const pos = new THREE.Vector3(
       this.target.x + Math.sin(this.yaw) * cp * this.distance,

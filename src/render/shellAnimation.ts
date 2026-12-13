@@ -79,7 +79,8 @@ export class SalvoAnimation {
   ) {
     this.finished = new Promise((r) => (this.resolve = r));
     const maxFlight = Math.max(0.5, ...results.map((r) => r.impact.t));
-    this.speed = opts.followCamera ? Math.min(6, Math.max(2, maxFlight / 6)) : Math.max(3, maxFlight / 2.2);
+    // Ruhiges Tempo: lange Flüge werden gerafft, aber nie hektisch (ca. 6–9 s mit Kamera).
+    this.speed = opts.followCamera ? Math.min(3.5, Math.max(1.4, maxFlight / 8)) : Math.max(2, maxFlight / 4);
     results.forEach((r, i) => {
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
       sprite.visible = false;
@@ -91,7 +92,7 @@ export class SalvoAnimation {
       trail.frustumCulled = false;
       trail.visible = false;
       engine.scene.add(sprite, trail);
-      this.shells.push({ result: r, delay: i * 0.07, sprite, trail, trailPos, done: false });
+      this.shells.push({ result: r, delay: i * 0.12, sprite, trail, trailPos, done: false });
     });
     this.lead = this.shells[0] ?? null;
     this.end = Math.max(0, ...this.shells.map((s) => s.delay + s.result.impact.t));
@@ -109,7 +110,8 @@ export class SalvoAnimation {
       const imp = this.lead.result.impact;
       const bearing = Math.atan2(imp.x - p0.x, imp.y - p0.y);
       // Kamera seitlich hinter der Granate
-      this.engine.rig.setView(-bearing + 0.55, 0.18, 160);
+      this.engine.rig.rate = 2.5;
+      this.engine.rig.setView(-bearing + 0.55, 0.2, 190);
     }
   }
 
@@ -148,7 +150,7 @@ export class SalvoAnimation {
     }
     if (this.t >= this.end) {
       this.hold += dt;
-      if (this.hold > (this.opts.followCamera ? 1.6 : 0.8)) this.finish();
+      if (this.hold > (this.opts.followCamera ? 2.8 : 1.6)) this.finish();
     }
   }
 
@@ -173,7 +175,7 @@ export class SalvoAnimation {
     }
     if (s === this.lead && this.opts.followCamera) {
       this.engine.rig.follow = null;
-      this.engine.rig.focus(pos, 420);
+      this.engine.rig.focus(pos, 520);
     }
   }
 
@@ -188,6 +190,7 @@ export class SalvoAnimation {
       (s.trail.material as THREE.Material).dispose();
     }
     this.engine.rig.follow = null;
+    this.engine.rig.rate = 8;
     const r = this.resolve;
     this.resolve = null;
     r?.();

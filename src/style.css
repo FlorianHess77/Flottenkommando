@@ -13,6 +13,8 @@
   --safe-r: env(safe-area-inset-right, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
   --safe-b: env(safe-area-inset-bottom, 0px);
+  /* Abstand zum unteren Rand, damit Bedienelemente nicht in der Android-Gestenzone liegen */
+  --edge-guard: 14px;
   --pad: 10px;
   --btn: 48px;
 }
@@ -420,12 +422,6 @@ input.text {
   align-items: center;
   gap: 8px;
 }
-.rudder-panel input[type='range'] {
-  width: min(34vw, 280px);
-  height: 40px;
-  accent-color: var(--accent);
-  touch-action: none;
-}
 .rudder-value {
   min-width: 96px;
   text-align: center;
@@ -470,12 +466,12 @@ input.text {
 }
 .hud-action {
   position: absolute;
-  bottom: calc(var(--safe-b) + var(--pad));
+  bottom: calc(var(--safe-b) + var(--pad) + var(--edge-guard));
   right: calc(var(--safe-r) + var(--pad));
 }
 .hud-bar {
   position: absolute;
-  bottom: calc(var(--safe-b) + var(--pad));
+  bottom: calc(var(--safe-b) + var(--pad) + var(--edge-guard));
   left: calc(var(--safe-l) + var(--pad));
   right: calc(var(--safe-r) + var(--pad) + 170px);
   display: flex;
@@ -522,8 +518,5 @@ body:not([data-screen='menu']) .platform-buttons {
   .big-action {
     min-height: 48px;
     font-size: 16px;
-  }
-  .rudder-panel input[type='range'] {
-    width: min(26vw, 240px);
   }
 }

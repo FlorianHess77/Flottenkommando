@@ -13,7 +13,7 @@ import type { WorldView } from '../render/world';
 import type { Effects } from '../render/effects';
 import { SalvoAnimation } from '../render/shellAnimation';
 import type { Settings } from '../platform/settings';
-import { button, el } from '../ui/dom';
+import { button, el, repeatButton } from '../ui/dom';
 
 export interface FirePanelDeps {
   engine: Engine;
@@ -33,29 +33,6 @@ export interface FirePanelDeps {
   endTurn: () => void;
   gameOver: () => void;
   setStatus: (text: string) => void;
-}
-
-/** Knopf, der bei gedrückt gehaltenem Finger wiederholt auslöst. */
-function repeatButton(label: string, fn: () => void, cls = 'small'): HTMLButtonElement {
-  const b = el('button', { class: `btn ${cls}`, type: 'button' }, label);
-  let timer = 0;
-  let interval = 0;
-  const stop = (): void => {
-    window.clearTimeout(timer);
-    window.clearInterval(interval);
-  };
-  b.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    fn();
-    stop();
-    timer = window.setTimeout(() => { interval = window.setInterval(fn, 70); }, 380);
-  });
-  b.addEventListener('pointerup', stop);
-  b.addEventListener('pointerleave', stop);
-  b.addEventListener('pointercancel', stop);
-  b.addEventListener('click', (e) => e.stopPropagation());
-  return b;
 }
 
 const maxRangeCache = new Map<GunSpec, number>();
