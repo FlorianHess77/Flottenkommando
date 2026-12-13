@@ -3,7 +3,7 @@ import {
   GROUP_LABEL, GUN_GROUPS, defaultAim, fireSalvo, groupStatus, gunSpec, setAim,
 } from '../core/artillery';
 import {
-  dragConstant, elevationForRange, maxRange, rangeForElevation, simulateTrajectory, NO_WIND,
+  dragConstant, elevationForRange, rangeForElevation, simulateTrajectory, NO_WIND,
 } from '../core/ballistics';
 import { RuleError } from '../core/turn';
 import { windVector, type AimState, type GameState, type GunGroupId, type ShipState } from '../core/state';
@@ -55,12 +55,8 @@ function bearingText(b: number): string {
   return d.toFixed(1).padStart(5, '0');
 }
 
-const maxRangeCache = new Map<GunSpec, number>();
-function cachedMaxRange(g: GunSpec): number {
-  let r = maxRangeCache.get(g);
-  if (r === undefined) { r = maxRange(g); maxRangeCache.set(g, r); }
-  return r;
-}
+/** Länge der Richtungslinie (m): für alle Geschütze gleich, verrät also keine Schussweite. */
+const AIM_LINE_LENGTH = 1200;
 
 /** Feuerphase: Zielen und Schießen mit allen Geschützgruppen. */
 export class FirePanel {
@@ -381,8 +377,8 @@ export class FirePanel {
       lines.push(`Ziel ${tgt.name}: ${(dist / 1000).toFixed(3)} km`);
     }
     this.valueEls.range.replaceChildren(...lines.map((l) => el('div', { text: l })));
-    // Richtungslinie mit fester Länge (maximale Reichweite) – unabhängig von der Rohrerhöhung
-    const len = cachedMaxRange(gun);
+    // Richtungslinie mit fester Länge – unabhängig von Geschütz und Rohrerhöhung
+    const len = AIM_LINE_LENGTH;
     this.d.world.setAimLine({ x: ship.motion.x, y: ship.motion.y }, aim.bearing, len, len);
     this.d.world.setCrosshair(assist ? this.predictImpact(ship, gun, aim) : null);
   }

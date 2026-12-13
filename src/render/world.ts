@@ -90,7 +90,7 @@ export class WorldView {
     miss: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false }),
     old: new THREE.MeshBasicMaterial({ color: 0xa9c4d8, transparent: true, opacity: 0.4, depthWrite: false }),
   };
-  private readonly aimLine = new PathRibbon(0xffffff, 0.8, false, 2.5);
+  private readonly aimLine = new PathRibbon(0xffffff, 0.75, false, 1.2);
   private readonly aimLineFar = new PathRibbon(0xffffff, 0.35, true, 2);
   private readonly crosshair = new THREE.Group();
   private readonly previews = new Map<string, Preview>();
