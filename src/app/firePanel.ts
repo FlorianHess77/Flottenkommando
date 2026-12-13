@@ -100,7 +100,9 @@ export class FirePanel {
     } catch (e) {
       if (e instanceof RuleError) this.d.toast(e.message);
     }
-    this.refreshValues();
+    // Munitionswahl ändert die Knöpfe → ganz neu zeichnen; Richtung/Höhe nur die Werte
+    if (patch.ammo !== undefined) this.render();
+    else this.refreshValues();
   }
 
   // ---- Darstellung -----------------------------------------------------------
