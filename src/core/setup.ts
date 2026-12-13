@@ -4,9 +4,10 @@
 import { SHIP_CLASSES, type ShipClassId } from './config/ships';
 import { NATIONS, type NationId } from './config/nations';
 import { telegraphSpeed } from './kinematics';
-import { createRng } from './rng';
+import { createRng, nextFloat, nextRange } from './rng';
 import { STATE_VERSION, type GameOptions, type GameState, type ShipState } from './state';
 import { MAP_HALF, wrapAngle } from './units';
+import { initialWeapons } from './artillery';
 
 export interface PlayerSetup {
   name: string;
@@ -73,8 +74,17 @@ export function createGame(setup: GameSetup): GameState {
     ships: [],
     options: { ...setup.options },
     log: [],
+    weather: { windFrom: 0, windSpeed: 0, seaState: 2 },
+    impacts: [],
     winner: null,
     nextId: 1,
+  };
+
+  // Wetter (Meilenstein 6 erweitert dies um Tageszeit, Regen und Nebel)
+  state.weather = {
+    windFrom: nextFloat(state.rng) * Math.PI * 2,
+    windSpeed: Math.round(nextRange(state.rng, 1, 9) * 10) / 10,
+    seaState: Math.floor(nextRange(state.rng, 1, 4)),
   };
 
   setup.players.forEach((p, i) => {
@@ -109,6 +119,10 @@ export function createGame(setup: GameSetup): GameState {
         buoyancy: spec.buoyancy,
         sunk: false,
         sunkRound: null,
+        weapons: initialWeapons(spec),
+        aim: {},
+        destroyedMounts: [],
+        fireControlPenalty: 1,
       };
       state.ships.push(ship);
     });

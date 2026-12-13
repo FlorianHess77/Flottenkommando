@@ -8,6 +8,7 @@ import { endTurn, executeMovement, setOrders } from '../core/turn';
 import { headingToDegrees, msToKnots, wrapAngle } from '../core/units';
 import type { Engine } from '../render/engine';
 import { WorldView } from '../render/world';
+import { Effects } from '../render/effects';
 import { toWorld } from '../render/shipView';
 import { button, el } from '../ui/dom';
 import type { Screen } from './screen';
@@ -38,6 +39,7 @@ export function colorCss(hex: number): string {
 export class GameScreen implements Screen {
   state: GameState;
   readonly world: WorldView;
+  readonly effects: Effects;
   private mode: UiMode = 'handover';
   private selected: string | null = null;
   private readonly root = el('div', {});
@@ -57,6 +59,7 @@ export class GameScreen implements Screen {
     this.state = state;
     this.world = new WorldView(engine);
     this.world.sync(state);
+    this.effects = new Effects(engine, this.root);
     this.topRight = el('div', { class: 'hud-top-right row' },
       button('Karte', () => this.engine.rig.toggleOverview(), 'small'),
       button('☰', () => this.openPauseMenu(), 'small'));
@@ -76,12 +79,24 @@ export class GameScreen implements Screen {
   private commit(next: GameState, immediate = true): void {
     this.state = next;
     this.world.sync(next);
+    this.refreshImpactMarkers();
     window.clearTimeout(this.saveTimer);
     const doSave = (): void => {
       this.deps.save(this.state).catch(() => this.toast('Speichern fehlgeschlagen'));
     };
     if (immediate) doSave();
     else this.saveTimer = window.setTimeout(doSave, 250);
+  }
+
+  /** Einschlagsmarkierungen des aktiven Spielers (nicht während der Übergabe). */
+  private refreshImpactMarkers(): void {
+    if (this.mode === 'handover' || this.mode === 'over') {
+      this.world.setImpactMarkers([]);
+      return;
+    }
+    const me = this.me;
+    this.world.setImpactMarkers(this.state.impacts.filter((m) => m.owner === me)
+      .map((m) => ({ x: m.x, y: m.y, hit: m.hit, recent: m.round === this.state.round })));
   }
 
   private get me(): number {
@@ -103,6 +118,8 @@ export class GameScreen implements Screen {
     this.mode = 'handover';
     this.clearHud();
     this.world.clearPreviews();
+    this.effects.clear();
+    this.refreshImpactMarkers();
     const p = currentPlayer(this.state);
     const summary = this.pendingRoundSummary;
     this.pendingRoundSummary = [];
@@ -119,6 +136,8 @@ export class GameScreen implements Screen {
 
   private beginTurn(): void {
     this.setOverlay(null);
+    this.mode = 'plan';
+    this.refreshImpactMarkers();
     const own = this.ownShips();
     this.selected = own[0]?.id ?? null;
     const sel = this.selectedShip();
@@ -206,7 +225,8 @@ export class GameScreen implements Screen {
       el('table', {},
         tr('Zustand', el('span', {}, el('span', { class: 'bar' }, el('i', { style: `width:${pct}%;background:${pct > 60 ? 'var(--ok)' : pct > 30 ? 'var(--accent)' : 'var(--danger)'}` })), ` ${pct}%`)),
         tr('Fahrt', `${msToKnots(m.speed).toFixed(1)} kn`),
-        tr('Kurs', `${pad3(headingToDegrees(m.heading))}°`)));
+        tr('Kurs', `${pad3(headingToDegrees(m.heading))}°`),
+        ship.owner === this.me ? tr('Munition', ammoText(ship)) : null));
   }
 
   private changeOrders(orders: MotionOrders, rerender = true): void {
@@ -308,8 +328,9 @@ export class GameScreen implements Screen {
     this.firePanel = new FirePanel({
       engine: this.engine,
       world: this.world,
+      effects: this.effects,
       getState: () => this.state,
-      commit: (s) => this.commit(s),
+      commit: (s, immediate) => this.commit(s, immediate ?? true),
       selected: () => this.selected,
       select: (id) => this.select(id, true),
       settings: this.deps.settings,
@@ -321,6 +342,7 @@ export class GameScreen implements Screen {
       infoPanel: (s) => this.infoPanel(s),
       endTurn: () => this.finishTurn(),
       gameOver: () => this.showGameOver(),
+      setStatus: (t) => this.renderStatus(t),
     });
   }
 
@@ -414,6 +436,7 @@ export class GameScreen implements Screen {
       this.engine.rig.follow = null;
     }
     this.firePanel?.update(dt);
+    this.effects.update(dt);
     // Infopanel während der Animation regelmäßig aktualisieren
     this.infoTimer += dt;
     if (this.mode === 'animating' && this.infoTimer > 0.25) {
@@ -426,12 +449,23 @@ export class GameScreen implements Screen {
   dispose(): void {
     window.clearTimeout(this.saveTimer);
     this.firePanel?.dispose();
+    this.effects.dispose();
     this.world.dispose();
     this.engine.rig.onTap = null;
     this.engine.rig.onDoubleTap = null;
     this.engine.rig.follow = null;
     this.root.remove();
   }
+}
+
+function ammoText(ship: ShipState): string {
+  const parts: string[] = [];
+  const w = ship.weapons;
+  if (w.main) parts.push(`H ${w.main.ammo}`);
+  if (w.secondary) parts.push(`M ${w.secondary.ammo}`);
+  if (w.torpedo) parts.push(`T ${w.torpedo.ammo}`);
+  if (w.depthCharge) parts.push(`W ${w.depthCharge.ammo}`);
+  return parts.join(' · ') || '–';
 }
 
 function tr(k: string, v: string | Node): HTMLTableRowElement {

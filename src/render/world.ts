@@ -24,13 +24,91 @@ interface Preview {
  * Bindeglied zwischen Spielzustand und 3D-Szene: erzeugt/entfernt Schiffsdarstellungen,
  * spielt Bewegungsanimationen ab und zeigt Vorschaulinien. Liest den Zustand nur.
  */
+const markerRingGeo = new THREE.RingGeometry(0.75, 1, 20).rotateX(-Math.PI / 2);
+const crossGeo = (() => {
+  const g = new THREE.BufferGeometry();
+  const v = [-1, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 1];
+  g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  return g;
+})();
+
 export class WorldView {
   private readonly entries = new Map<string, Entry>();
+  private readonly impactGroup = new THREE.Group();
+  private readonly impactMats = {
+    hit: new THREE.MeshBasicMaterial({ color: 0xff7a3d, transparent: true, opacity: 0.9, depthWrite: false }),
+    miss: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false }),
+    old: new THREE.MeshBasicMaterial({ color: 0xa9c4d8, transparent: true, opacity: 0.4, depthWrite: false }),
+  };
+  private readonly aimLine = new PathRibbon(0xffffff, 0.8, false, 2.5);
+  private readonly aimLineFar = new PathRibbon(0xffffff, 0.35, true, 2);
+  private readonly crosshair = new THREE.Group();
   private readonly previews = new Map<string, Preview>();
   private anim: { paths: Record<string, PathSample[]>; t: number; duration: number; resolve: () => void } | null = null;
   selected: string | null = null;
 
-  constructor(private readonly engine: Engine) {}
+  constructor(private readonly engine: Engine) {
+    engine.scene.add(this.impactGroup, this.aimLine.mesh, this.aimLineFar.mesh, this.crosshair);
+    this.aimLine.mesh.visible = false;
+    this.aimLineFar.mesh.visible = false;
+    const ring = new THREE.Mesh(markerRingGeo, new THREE.MeshBasicMaterial({ color: 0xffe08a, transparent: true, depthWrite: false }));
+    const cross = new THREE.LineSegments(crossGeo, new THREE.LineBasicMaterial({ color: 0xffe08a }));
+    this.crosshair.add(ring, cross);
+    this.crosshair.visible = false;
+  }
+
+  // ---- Einschlagsmarkierungen, Schusslinie, Fadenkreuz -------------------------
+
+  setImpactMarkers(markers: { x: number; y: number; hit: boolean; recent: boolean }[]): void {
+    while (this.impactGroup.children.length > markers.length) this.impactGroup.remove(this.impactGroup.children[this.impactGroup.children.length - 1]!);
+    while (this.impactGroup.children.length < markers.length) this.impactGroup.add(new THREE.Mesh(markerRingGeo, this.impactMats.miss));
+    markers.forEach((m, i) => {
+      const mesh = this.impactGroup.children[i] as THREE.Mesh;
+      mesh.material = !m.recent ? this.impactMats.old : m.hit ? this.impactMats.hit : this.impactMats.miss;
+      mesh.position.set(m.x, 0.8, -m.y);
+    });
+  }
+
+  /** Schusslinie vom Schiff in Richtung `bearing`: durchgezogen bis `range`, gestrichelt bis `maxRange`. */
+  setAimLine(from: { x: number; y: number } | null, bearing: number, range: number, maxRange: number): void {
+    if (!from) {
+      this.aimLine.setPoints([]);
+      this.aimLineFar.setPoints([]);
+      return;
+    }
+    const pts = (r0: number, r1: number): { x: number; z: number }[] => {
+      const out: { x: number; z: number }[] = [];
+      for (let i = 0; i <= 20; i++) {
+        const r = r0 + ((r1 - r0) * i) / 20;
+        out.push({ x: from.x + Math.sin(bearing) * r, z: -(from.y + Math.cos(bearing) * r) });
+      }
+      return out;
+    };
+    this.aimLine.setPoints(pts(0, range));
+    this.aimLineFar.setPoints(range < maxRange ? pts(range, maxRange) : []);
+  }
+
+  setCrosshair(p: { x: number; y: number } | null): void {
+    this.crosshair.visible = p !== null;
+    if (p) this.crosshair.position.set(p.x, 1, -p.y);
+  }
+
+  /** Türme eines Schiffs auf Seitenrichtung/Erhöhung drehen (nur Darstellung). */
+  aimTurrets(shipId: string, group: string, bearing: number, elevation: number): void {
+    const e = this.entries.get(shipId);
+    if (!e) return;
+    const heading = e.display.heading;
+    for (const tr of e.view.model.turrets) {
+      if (tr.mount.group !== group) continue;
+      const center = (tr.mount.facing * Math.PI) / 180;
+      let rel = bearing - heading - center;
+      rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+      const arc = (tr.mount.arc * Math.PI) / 180;
+      rel = Math.max(-arc, Math.min(arc, rel));
+      tr.yaw.rotation.y = -(center + rel);
+      tr.pitch.rotation.x = elevation;
+    }
+  }
 
   /** Übernimmt den Zustand (ohne laufende Animation zu stören). */
   sync(state: GameState): void {
@@ -188,11 +266,28 @@ export class WorldView {
       p.solid.update(this.engine.rig.camera);
       p.dashed.update(this.engine.rig.camera);
     }
+    this.aimLine.update(this.engine.rig.camera);
+    this.aimLineFar.update(this.engine.rig.camera);
+    // Markierungen bildschirmfest skalieren
+    const cam = this.engine.rig.camera;
+    const pxScale = (Math.tan((cam.fov * Math.PI) / 360) * 2) / (window.innerHeight || 1);
+    for (const m of this.impactGroup.children) {
+      const r = Math.max(12, cam.position.distanceTo(m.position) * pxScale * 7);
+      m.scale.set(r, 1, r);
+    }
+    if (this.crosshair.visible) {
+      const r = Math.max(15, cam.position.distanceTo(this.crosshair.position) * pxScale * 14);
+      this.crosshair.scale.set(r, 1, r);
+    }
   }
 
   dispose(): void {
     this.finishAnimation();
     this.clearPreviews();
+    this.engine.scene.remove(this.impactGroup, this.aimLine.mesh, this.aimLineFar.mesh, this.crosshair);
+    this.aimLine.dispose();
+    this.aimLineFar.dispose();
+    for (const m of Object.values(this.impactMats)) m.dispose();
     for (const [id, e] of this.entries) {
       e.view.dispose();
       this.engine.markers.remove(id);

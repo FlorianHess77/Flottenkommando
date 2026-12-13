@@ -204,6 +204,13 @@ export function endTurn(state: GameState): { state: GameState; roundEnded: boole
   }
   next.current = idx;
   next.phase = 'move';
+  // Zugbeginn: Geschütze nachgeladen, alte Einschlagsmarkierungen entfernen
+  const pid = next.players[idx]!.id;
+  for (const s of next.ships) {
+    if (s.owner !== pid) continue;
+    for (const w of Object.values(s.weapons)) if (w) w.salvosFired = 0;
+  }
+  next.impacts = next.impacts.filter((m) => m.round >= next.round - 1);
   return { state: next, roundEnded };
 }
 

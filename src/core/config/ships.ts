@@ -119,6 +119,8 @@ export interface ShipClassSpec {
   draft: number;
   /** Freibord (Deckhöhe über Wasser) in m. */
   freeboard: number;
+  /** Höhe der Aufbauten über dem Deck in m (Zielfläche für Granaten). */
+  superstructureHeight: number;
   /** Wasserverdrängung in Tonnen (zählt für die Punktewertung). */
   displacement: number;
   armor: ArmorSpec;
@@ -154,6 +156,7 @@ const destroyer: ShipClassSpec = {
   beam: 11,
   draft: 3.8,
   freeboard: 5.5,
+  superstructureHeight: 7,
   displacement: 2100,
   armor: { belt: 12, ends: 8, deck: 10, turret: 12, bridge: 8 },
   structure: 100,
@@ -164,7 +167,7 @@ const destroyer: ShipClassSpec = {
   smoke: true,
   weapons: {
     main: {
-      kind: 'gun', caliber: 127, muzzleVelocity: 330, shellMass: 25, maxElevation: 40, minElevation: -5,
+      kind: 'gun', caliber: 127, muzzleVelocity: 300, shellMass: 25, maxElevation: 40, minElevation: -5,
       dispersion: 6, salvosPerRound: 2, ammoPerBarrel: 40, penetrationAt1km: 90, damage: 9,
     },
     torpedo: { kind: 'torpedo', speedKn: 45, range: 6000, damage: 60, ammo: 8, maxSpread: 20 },
@@ -193,6 +196,7 @@ const lightCruiser: ShipClassSpec = {
   beam: 18,
   draft: 6,
   freeboard: 7.5,
+  superstructureHeight: 10,
   displacement: 9500,
   armor: { belt: 90, ends: 25, deck: 50, turret: 75, bridge: 40 },
   structure: 220,
@@ -203,11 +207,11 @@ const lightCruiser: ShipClassSpec = {
   smoke: false,
   weapons: {
     main: {
-      kind: 'gun', caliber: 152, muzzleVelocity: 360, shellMass: 50, maxElevation: 45, minElevation: -5,
+      kind: 'gun', caliber: 152, muzzleVelocity: 335, shellMass: 50, maxElevation: 45, minElevation: -5,
       dispersion: 5.5, salvosPerRound: 2, ammoPerBarrel: 30, penetrationAt1km: 150, damage: 14,
     },
     secondary: {
-      kind: 'gun', caliber: 102, muzzleVelocity: 300, shellMass: 15, maxElevation: 60, minElevation: -5,
+      kind: 'gun', caliber: 102, muzzleVelocity: 280, shellMass: 15, maxElevation: 60, minElevation: -5,
       dispersion: 7, salvosPerRound: 2, ammoPerBarrel: 40, penetrationAt1km: 55, damage: 6,
     },
     torpedo: { kind: 'torpedo', speedKn: 45, range: 6000, damage: 60, ammo: 6, maxSpread: 20 },
@@ -237,6 +241,7 @@ const heavyCruiser: ShipClassSpec = {
   beam: 21,
   draft: 6.5,
   freeboard: 8,
+  superstructureHeight: 12,
   displacement: 14000,
   armor: { belt: 125, ends: 30, deck: 60, turret: 120, bridge: 60 },
   structure: 300,
@@ -247,11 +252,11 @@ const heavyCruiser: ShipClassSpec = {
   smoke: false,
   weapons: {
     main: {
-      kind: 'gun', caliber: 203, muzzleVelocity: 380, shellMass: 120, maxElevation: 45, minElevation: -5,
+      kind: 'gun', caliber: 203, muzzleVelocity: 365, shellMass: 120, maxElevation: 45, minElevation: -5,
       dispersion: 5, salvosPerRound: 1, ammoPerBarrel: 30, penetrationAt1km: 230, damage: 24,
     },
     secondary: {
-      kind: 'gun', caliber: 127, muzzleVelocity: 320, shellMass: 25, maxElevation: 60, minElevation: -5,
+      kind: 'gun', caliber: 127, muzzleVelocity: 290, shellMass: 25, maxElevation: 60, minElevation: -5,
       dispersion: 6.5, salvosPerRound: 2, ammoPerBarrel: 40, penetrationAt1km: 85, damage: 8,
     },
     torpedo: { kind: 'torpedo', speedKn: 45, range: 6000, damage: 60, ammo: 6, maxSpread: 20 },
@@ -282,6 +287,7 @@ const battleship: ShipClassSpec = {
   beam: 33,
   draft: 9.5,
   freeboard: 9,
+  superstructureHeight: 18,
   displacement: 45000,
   armor: { belt: 330, ends: 60, deck: 150, turret: 400, bridge: 250 },
   structure: 600,
@@ -292,11 +298,11 @@ const battleship: ShipClassSpec = {
   smoke: false,
   weapons: {
     main: {
-      kind: 'gun', caliber: 381, muzzleVelocity: 420, shellMass: 800, maxElevation: 40, minElevation: -3,
+      kind: 'gun', caliber: 381, muzzleVelocity: 375, shellMass: 800, maxElevation: 40, minElevation: -3,
       dispersion: 4.5, salvosPerRound: 1, ammoPerBarrel: 25, penetrationAt1km: 520, damage: 60,
     },
     secondary: {
-      kind: 'gun', caliber: 152, muzzleVelocity: 350, shellMass: 45, maxElevation: 45, minElevation: -5,
+      kind: 'gun', caliber: 152, muzzleVelocity: 305, shellMass: 45, maxElevation: 45, minElevation: -5,
       dispersion: 6, salvosPerRound: 2, ammoPerBarrel: 30, penetrationAt1km: 140, damage: 13,
     },
   },
@@ -324,6 +330,7 @@ const submarine: ShipClassSpec = {
   beam: 6.5,
   draft: 4.8,
   freeboard: 2.2,
+  superstructureHeight: 3.4,
   displacement: 870,
   armor: { belt: 0, ends: 0, deck: 0, turret: 0, bridge: 10 },
   structure: 60,
@@ -335,7 +342,7 @@ const submarine: ShipClassSpec = {
   submarine: { maxDepth: 120, submergedSpeedKn: 7.5 },
   weapons: {
     main: {
-      kind: 'gun', caliber: 88, muzzleVelocity: 280, shellMass: 9, maxElevation: 30, minElevation: -5,
+      kind: 'gun', caliber: 88, muzzleVelocity: 268, shellMass: 9, maxElevation: 30, minElevation: -5,
       dispersion: 8, salvosPerRound: 2, ammoPerBarrel: 40, penetrationAt1km: 45, damage: 5,
     },
     torpedo: { kind: 'torpedo', speedKn: 40, range: 6500, damage: 70, ammo: 14, maxSpread: 15 },
@@ -360,6 +367,7 @@ const carrier: ShipClassSpec = {
   beam: 30,
   draft: 8,
   freeboard: 16,
+  superstructureHeight: 9,
   displacement: 27000,
   armor: { belt: 100, ends: 30, deck: 60, turret: 30, bridge: 30 },
   structure: 420,
@@ -377,7 +385,7 @@ const carrier: ShipClassSpec = {
   ],
   weapons: {
     secondary: {
-      kind: 'gun', caliber: 127, muzzleVelocity: 320, shellMass: 25, maxElevation: 60, minElevation: -5,
+      kind: 'gun', caliber: 127, muzzleVelocity: 290, shellMass: 25, maxElevation: 60, minElevation: -5,
       dispersion: 6.5, salvosPerRound: 2, ammoPerBarrel: 40, penetrationAt1km: 85, damage: 8,
     },
   },

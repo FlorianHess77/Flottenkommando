@@ -39,8 +39,9 @@ export function deserializeGame(json: string): GameState {
     }
   }
   if (!Array.isArray(data.ships)) throw new SaveFormatError('Schiffsliste fehlt.');
+  if (!isObj(data.weather) || !Array.isArray(data.impacts)) throw new SaveFormatError('Wetter/Einschläge fehlen.');
   for (const s of data.ships) {
-    if (!isObj(s) || typeof s.id !== 'string' || !(String(s.classId) in SHIP_CLASSES) || !isObj(s.motion)) {
+    if (!isObj(s) || typeof s.id !== 'string' || !(String(s.classId) in SHIP_CLASSES) || !isObj(s.motion) || !isObj(s.weapons) || !isObj(s.aim)) {
       throw new SaveFormatError('Ungültiger Schiffseintrag.');
     }
     const m = s.motion;

@@ -3,8 +3,9 @@
 Rundenbasiertes 3D-Seekriegsspiel im Zweiten Weltkrieg, als installierbare Web-App (PWA)
 für **Android** (Chrome). Auf dem iPhone über Safari läuft sie ebenfalls. 2–4 Spieler spielen jeder gegen jeden an einem Gerät (Hot-Seat).
 
-> **Stand: Meilenstein 2 von 8.** Hot-Seat-Partien für 2–4 Spieler mit Bewegungsplanung,
-> Bewegungsanimation, Kollisionen, Übergabebildschirm und automatischem Speichern.
+> **Stand: Meilenstein 3 von 8.** Hot-Seat-Partien für 2–4 Spieler mit Bewegungsplanung,
+> Bewegungsanimation, Kollisionen, Übergabebildschirm, automatischem Speichern und Artillerie
+> mit echter Ballistik, Panzerdurchschlag und Granatenkamera.
 
 ## Spielen
 
@@ -42,7 +43,14 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    inklusive Beschleunigung und Wendekreis, die gestrichelte Linie die Minute danach.
 4. **Ausführen ▶:** Alle eigenen Schiffe fahren gleichzeitig. Die Animation dauert etwa 5 Sekunden
    und lässt sich überspringen. Bei Kollisionen erhalten beide Schiffe Schaden.
-5. **Feuer:** Artillerie folgt in Meilenstein 3. Dann **Zug beenden ✓**.
+5. **Feuer:** Rechts eine Waffengruppe wählen (Haupt-/Mittelartillerie) und die Munition
+   (**AP** = Panzergranate, **HE** = Sprenggranate). Unten **Seite** (Richtung, ±5° / ±0,5°) und
+   **Höhe** (Rohrerhöhung, ±1° / ±0,1°) einstellen; die Knöpfe lassen sich gedrückt halten. Die
+   weiße Linie zeigt die Schussrichtung, darunter steht die errechnete Schussweite. Antippen
+   eines Gegners richtet die Seite auf ihn aus. **FEUER!** schießt eine Salve; die Kamera folgt den
+   Granaten (überspringbar). Jede Gruppe hat pro Zug eine begrenzte Zahl Salven. Die eigenen
+   Einschläge bleiben als Markierungen stehen (orange = Treffer, weiß = Fehlschuss), so dass man sich
+   wie bei echtem Einschießen herantasten kann. Dann **Zug beenden ✓**.
 6. Haben alle Spieler gezogen, wird das **Rundenende** aufgelöst (ab Meilenstein 4/5: Torpedos,
    Brände, Wassereinbruch), und Runde +1 beginnt.
 7. **Sieg:** Es gewinnt, wer als Letzter schwimmende Schiffe hat. Mit Rundenlimit gewinnt nach der
@@ -153,6 +161,32 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   die Übergabe, damit niemand fremde Planungen sieht.
 - Die Android-Zurück-Taste öffnet das Pausenmenü, statt die App zu schließen.
 
+**Artillerie (Meilenstein 3)**
+- Echte Flugbahn: Schwerkraft, quadratischer Luftwiderstand (abhängig von Kaliber und
+  Geschossmasse) und Wind, in 0,02-s-Schritten integriert. Die Mündungsgeschwindigkeiten sind so
+  gewählt, dass die Reichweiten auf die 12-km-Karte passen: Zerstörer 5,7 km, Leichter Kreuzer
+  7,3 km, Schwerer Kreuzer 9,1 km, Schlachtschiff 11,1 km, Mittelartillerie 5–6 km.
+- Streuung: Jede Granate erhält eine zufällige Abweichung in Richtung und Erhöhung, abhängig von
+  der Waffe, dem Seegang und Schäden an der Feuerleitung, dazu ±0,6 % Schwankung der
+  Mündungsgeschwindigkeit. Der Zufall kommt aus dem gespeicherten Seed und ist reproduzierbar.
+- Es feuern nur Türme, deren Schwenkbereich die gewählte Richtung abdeckt („2/3 Lafetten
+  schwenkbar“).
+- Salven pro Zug: Hauptartillerie des Schlachtschiffs 1, sonst 2 pro Waffengruppe. Munition ist begrenzt.
+- Trefferprüfung gegen zwei Quader pro Schiff (Rumpf und Aufbauten). Die Trefferzone ergibt sich
+  aus der Lage: Bug, Heck/Ruder, Mittschiff (Gürtel oder Deck), Brücke, Türme; dahinter Maschine
+  und Munitionskammer.
+- Durchschlag (AP): Durchschlagskraft sinkt mit der Auftreffgeschwindigkeit; die wirksame
+  Panzerdicke wächst mit dem Auftreffwinkel. Flache Treffer prallen ab (Abpraller), außer das
+  Kaliber ist mindestens 14-mal so dick wie die Panzerung. Zu dünne Ziele werden glatt
+  durchschlagen (Durchschuss, wenig Schaden). HE durchschlägt nur etwa Kaliber/6, richtet aber auch
+  ohne Durchschlag Schaden an.
+- Eigenbeschuss ist möglich: Granaten treffen jedes Schiff auf ihrer Bahn.
+- Zielhilfe (Einstellungen, standardmäßig aus): zeigt den berechneten Einschlagpunkt als
+  Fadenkreuz und bietet den Knopf „Auf Ziel“. Ohne sie schießt man sich wie in Atlantic Fleet
+  über die Einschlagmarkierungen ein.
+- Einschlagmarkierungen sind nur für ihren Besitzer sichtbar und bleiben bis zum Ende der folgenden Runde stehen.
+- Jede Salve wird vor der Animation berechnet und gespeichert.
+
 **Nationen**
 - Alle vier Nationen haben **identische Schiffswerte**, damit das Spiel ausgeglichen bleibt. Sie
   unterscheiden sich in Anstrich und Schiffsnamen. Die Spielerfarbe erscheint als Band am
@@ -195,7 +229,7 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 
 1. ✅ Projektgerüst, 3D-Meer, Kamera, ein steuerbares Schiff, PWA-Grundlage, Deployment
 2. ✅ Zugsystem mit Bewegungsplanung und -ausführung, 2–4 Spieler, Übergabebildschirm, Speichern
-3. ⬜ Artillerie mit Ballistik, Zielsystem, Granatenkamera
+3. ✅ Artillerie mit Ballistik, Zielsystem, Granatenkamera
 4. ⬜ Schadensmodell, Brände, Wassereinbruch, Sinken, Siegbedingung
 5. ⬜ Torpedos, U-Boote, Sonar, Wasserbomben
 6. ⬜ Wetter, Wind, Sichtweite, Nebel des Krieges, Rauch
