@@ -1,0 +1,216 @@
+/**
+ * Zugablauf: Bewegungsplanung → Bewegung ausführen → Feuer → Zug beenden → nächster Spieler.
+ * Nachdem alle Spieler gezogen haben, wird die Rundenende-Phase aufgelöst.
+ *
+ * Alle Funktionen sind rein: Sie bekommen einen Zustand und liefern einen NEUEN Zustand
+ * (der Eingabezustand bleibt unverändert) sowie ggf. Ergebnisdaten für die Animation.
+ */
+import { SHIP_CLASSES } from './config/ships';
+import { capsulesCollide, collisionDamage, shipCapsule } from './collision';
+import { stepMotion, type MotionOrders, type MotionState, type PathSample } from './kinematics';
+import {
+  addLog, cloneState, currentPlayer, shipsOf, type GameState, type PlayerId, type ShipState,
+} from './state';
+import { ROUND_SECONDS, SIM_DT } from './units';
+
+export class RuleError extends Error {}
+
+/** Abstand der aufgezeichneten Pfadpunkte für die Animation (s). */
+const SAMPLE_INTERVAL = 0.5;
+
+export interface CollisionEvent {
+  t: number;
+  a: string;
+  b: string;
+  x: number;
+  y: number;
+  damageA: number;
+  damageB: number;
+}
+
+export interface MoveResult {
+  state: GameState;
+  /** Pfad je bewegtem Schiff (für die Animation) */
+  paths: Record<string, PathSample[]>;
+  collisions: CollisionEvent[];
+  edgeStops: string[];
+}
+
+export function setOrders(state: GameState, shipId: string, orders: MotionOrders): GameState {
+  if (state.phase !== 'move') throw new RuleError('Bewegungsbefehle nur in der Bewegungsphase.');
+  const next = cloneState(state);
+  const ship = next.ships.find((s) => s.id === shipId);
+  if (!ship || ship.sunk) throw new RuleError('Schiff nicht gefunden.');
+  if (ship.owner !== currentPlayer(next).id) throw new RuleError('Nicht dein Schiff.');
+  ship.orders = structuredClone(orders);
+  return next;
+}
+
+/**
+ * Führt die Bewegung aller Schiffe des aktuellen Spielers für eine Runde (60 s) aus.
+ * Die Schiffe fahren gleichzeitig; Schiffe anderer Spieler stehen in diesem Zug still
+ * (sie haben in ihrem eigenen Zug bewegt).
+ */
+export function executeMovement(state: GameState): MoveResult {
+  if (state.phase !== 'move') throw new RuleError('Bewegung wurde bereits ausgeführt.');
+  const next = cloneState(state);
+  const player = currentPlayer(next);
+  const movers = shipsOf(next, player.id);
+  const others = next.ships.filter((s) => !s.sunk && s.owner !== player.id);
+  const paths: Record<string, PathSample[]> = {};
+  const collisions: CollisionEvent[] = [];
+  const edgeStops = new Set<string>();
+  const hitPairs = new Set<string>();
+  for (const s of movers) paths[s.id] = [{ ...s.motion, t: 0 }];
+
+  const steps = Math.round(ROUND_SECONDS / SIM_DT);
+  const every = Math.round(SAMPLE_INTERVAL / SIM_DT);
+  for (let i = 1; i <= steps; i++) {
+    const t = i * SIM_DT;
+    const proposed = new Map<string, MotionState>();
+    for (const s of movers) {
+      if (s.sunk) continue;
+      const r = stepMotion(s.motion, s.orders, SHIP_CLASSES[s.classId], SIM_DT);
+      if (r.hitEdge && !edgeStops.has(s.id)) {
+        edgeStops.add(s.id);
+        addLog(next, `${s.name} hat den Kartenrand erreicht und stoppt.`, player.id);
+      }
+      proposed.set(s.id, r.state);
+    }
+    // Kollisionen prüfen (bewegte gegen alle anderen, bewegte untereinander)
+    const blocked = new Set<string>();
+    const all = [...movers.filter((s) => !s.sunk), ...others.filter((s) => !s.sunk)];
+    for (let a = 0; a < all.length; a++) {
+      const sa = all[a]!;
+      const ma = proposed.get(sa.id) ?? sa.motion;
+      for (let b = a + 1; b < all.length; b++) {
+        const sb = all[b]!;
+        if (!proposed.has(sa.id) && !proposed.has(sb.id)) continue;
+        const mb = proposed.get(sb.id) ?? sb.motion;
+        if (!capsulesCollide(shipCapsule(sa, ma), shipCapsule(sb, mb))) continue;
+        if (proposed.has(sa.id)) blocked.add(sa.id);
+        if (proposed.has(sb.id)) blocked.add(sb.id);
+        const key = sa.id < sb.id ? `${sa.id}|${sb.id}` : `${sb.id}|${sa.id}`;
+        if (hitPairs.has(key)) continue;
+        hitPairs.add(key);
+        const rvx = Math.sin(ma.heading) * sa.motion.speed - Math.sin(mb.heading) * sb.motion.speed;
+        const rvy = Math.cos(ma.heading) * sa.motion.speed - Math.cos(mb.heading) * sb.motion.speed;
+        const rel = Math.hypot(rvx, rvy);
+        const dA = collisionDamage(sa, sb, rel);
+        const dB = collisionDamage(sb, sa, rel);
+        applyStructureDamage(next, sa, dA);
+        applyStructureDamage(next, sb, dB);
+        collisions.push({ t, a: sa.id, b: sb.id, x: (ma.x + mb.x) / 2, y: (ma.y + mb.y) / 2, damageA: dA, damageB: dB });
+        addLog(next, `Kollision: ${sa.name} und ${sb.name}!`, player.id);
+      }
+    }
+    for (const s of movers) {
+      if (s.sunk) continue;
+      const m = proposed.get(s.id);
+      if (!m) continue;
+      // Blockierte Schiffe bleiben stehen und verlieren ihre Fahrt
+      s.motion = blocked.has(s.id) ? { ...s.motion, speed: 0 } : m;
+      if (i % every === 0 || i === steps || blocked.has(s.id)) paths[s.id]!.push({ ...s.motion, t });
+    }
+  }
+
+  next.phase = 'fire';
+  updateEliminations(next);
+  if (checkGameOver(next)) next.phase = 'gameOver';
+  return { state: next, paths, collisions, edgeStops: [...edgeStops] };
+}
+
+/** Strukturschaden anwenden; fällt die Struktur auf 0, sinkt das Schiff. */
+export function applyStructureDamage(state: GameState, ship: ShipState, amount: number, by: PlayerId | null = null): void {
+  if (ship.sunk || amount <= 0) return;
+  ship.structure = Math.max(0, ship.structure - amount);
+  if (ship.structure <= 0) sinkShip(state, ship, by);
+}
+
+export function sinkShip(state: GameState, ship: ShipState, by: PlayerId | null): void {
+  if (ship.sunk) return;
+  ship.sunk = true;
+  ship.sunkRound = state.round;
+  ship.motion = { ...ship.motion, speed: 0 };
+  addLog(state, `${ship.name} ist gesunken!`);
+  if (by !== null && by !== ship.owner) {
+    const p = state.players.find((pl) => pl.id === by);
+    if (p) p.sunkTonnage += SHIP_CLASSES[ship.classId].displacement;
+  }
+}
+
+/** Markiert Spieler ohne schwimmende Schiffe als ausgeschieden. */
+export function updateEliminations(state: GameState): void {
+  for (const p of state.players) {
+    if (!p.eliminated && shipsOf(state, p.id).length === 0) {
+      p.eliminated = true;
+      addLog(state, `${p.name} hat keine Schiffe mehr und scheidet aus.`, p.id);
+    }
+  }
+}
+
+/** Prüft Siegbedingungen und setzt ggf. den Gewinner. */
+export function checkGameOver(state: GameState): boolean {
+  const alive = state.players.filter((p) => !p.eliminated);
+  if (alive.length <= 1) {
+    state.winner = alive[0]?.id ?? null;
+    state.phase = 'gameOver';
+    return true;
+  }
+  if (state.options.roundLimit > 0 && state.round > state.options.roundLimit) {
+    // Punktewertung: versenkte Tonnage, bei Gleichstand verbleibende Tonnage
+    const score = (id: PlayerId): [number, number] => {
+      const p = state.players.find((pl) => pl.id === id)!;
+      const remaining = shipsOf(state, id).reduce((s, sh) => s + SHIP_CLASSES[sh.classId].displacement, 0);
+      return [p.sunkTonnage, remaining];
+    };
+    const ranked = [...alive].sort((a, b) => {
+      const [sa, ra] = score(a.id), [sb, rb] = score(b.id);
+      return sb - sa || rb - ra;
+    });
+    const [first, second] = ranked;
+    const tie = first && second && score(first.id)[0] === score(second.id)[0] && score(first.id)[1] === score(second.id)[1];
+    state.winner = tie ? null : (first?.id ?? null);
+    state.phase = 'gameOver';
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Beendet den Zug des aktuellen Spielers. Gibt den neuen Zustand zurück; `roundEnded`
+ * ist true, wenn danach die Rundenende-Phase aufgelöst wurde.
+ */
+export function endTurn(state: GameState): { state: GameState; roundEnded: boolean } {
+  if (state.phase === 'gameOver') throw new RuleError('Die Partie ist beendet.');
+  if (state.phase === 'move') throw new RuleError('Erst die Bewegung ausführen.');
+  const next = cloneState(state);
+  updateEliminations(next);
+  if (checkGameOver(next)) return { state: next, roundEnded: false };
+  let idx = next.current;
+  let roundEnded = false;
+  for (let k = 0; k < next.players.length; k++) {
+    idx++;
+    if (idx >= next.players.length) {
+      idx = 0;
+      if (!roundEnded) {
+        roundEnded = true;
+        resolveRoundEnd(next);
+        updateEliminations(next);
+        if (checkGameOver(next)) return { state: next, roundEnded };
+      }
+    }
+    if (!next.players[idx]!.eliminated) break;
+  }
+  next.current = idx;
+  next.phase = 'move';
+  return { state: next, roundEnded };
+}
+
+/**
+ * Rundenende-Phase: Alles, was unabhängig von einzelnen Spielern über die Zeit wirkt
+ * (Torpedos, Flugzeuge, Brände, Wassereinbruch). Wird in späteren Meilensteinen erweitert.
+ */
+export function resolveRoundEnd(state: GameState): void {
+  state.round += 1;
+}

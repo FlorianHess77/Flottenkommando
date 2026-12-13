@@ -1,0 +1,450 @@
+import * as THREE from 'three';
+import { SHIP_CLASSES } from '../core/config/ships';
+import {
+  TELEGRAPH_LABEL, TELEGRAPH_ORDER, simulatePath, type HelmOrder, type MotionOrders,
+} from '../core/kinematics';
+import { currentPlayer, playerById, shipsOf, type GameState, type LogEntry, type ShipState } from '../core/state';
+import { endTurn, executeMovement, setOrders } from '../core/turn';
+import { headingToDegrees, msToKnots, wrapAngle } from '../core/units';
+import type { Engine } from '../render/engine';
+import { WorldView } from '../render/world';
+import { toWorld } from '../render/shipView';
+import { button, el } from '../ui/dom';
+import type { Screen } from './screen';
+import { FirePanel } from './firePanel';
+import type { Settings } from '../platform/settings';
+
+export interface GameScreenDeps {
+  save: (state: GameState) => Promise<void>;
+  settings: () => Settings;
+  openSettings: () => void;
+  exitToMenu: () => void;
+  gameFinished: () => void;
+}
+
+type UiMode = 'handover' | 'plan' | 'animating' | 'fire' | 'over';
+
+/** Dauer der Bewegungsanimation (Echtzeit) für eine Spielminute. */
+const MOVE_ANIM_SECONDS = 5;
+
+export function colorCss(hex: number): string {
+  return `#${hex.toString(16).padStart(6, '0')}`;
+}
+
+/**
+ * Spielbildschirm für eine laufende Partie (Hot-Seat). Hält den aktuellen Zustand,
+ * ruft die reinen Logikfunktionen auf und speichert nach jeder Aktion.
+ */
+export class GameScreen implements Screen {
+  state: GameState;
+  readonly world: WorldView;
+  private mode: UiMode = 'handover';
+  private selected: string | null = null;
+  private readonly root = el('div', {});
+  private readonly status = el('div', { class: 'panel status' });
+  private readonly left = el('div', { class: 'hud-info' });
+  private readonly right = el('div', { class: 'hud-rightcol' });
+  private readonly action = el('div', { class: 'hud-action' });
+  private readonly bottom = el('div', { class: 'hud-bar' });
+  private readonly topRight: HTMLElement;
+  private overlay: HTMLElement | null = null;
+  private toastBox = el('div', { class: 'col', style: 'position:absolute;top:calc(var(--safe-t) + 56px);left:50%;transform:translateX(-50%);align-items:center;pointer-events:none' });
+  private saveTimer = 0;
+  private firePanel: FirePanel | null = null;
+  private pendingRoundSummary: LogEntry[] = [];
+
+  constructor(private readonly engine: Engine, ui: HTMLElement, state: GameState, private readonly deps: GameScreenDeps) {
+    this.state = state;
+    this.world = new WorldView(engine);
+    this.world.sync(state);
+    this.topRight = el('div', { class: 'hud-top-right row' },
+      button('Karte', () => this.engine.rig.toggleOverview(), 'small'),
+      button('☰', () => this.openPauseMenu(), 'small'));
+    this.root.append(
+      el('div', { class: 'hud-top-left' }, this.status),
+      this.left, this.right, this.action, this.bottom, this.topRight, this.toastBox);
+    ui.append(this.root);
+    engine.rig.onTap = (x, y) => this.handleTap(x, y);
+    engine.rig.onDoubleTap = (x, y) => this.handleDoubleTap(x, y);
+    engine.rig.onManualPan = null;
+    if (state.phase === 'gameOver') this.showGameOver();
+    else this.showHandover();
+  }
+
+  // ---- Zustand & Speichern --------------------------------------------------
+
+  private commit(next: GameState, immediate = true): void {
+    this.state = next;
+    this.world.sync(next);
+    window.clearTimeout(this.saveTimer);
+    const doSave = (): void => {
+      this.deps.save(this.state).catch(() => this.toast('Speichern fehlgeschlagen'));
+    };
+    if (immediate) doSave();
+    else this.saveTimer = window.setTimeout(doSave, 250);
+  }
+
+  private get me(): number {
+    return currentPlayer(this.state).id;
+  }
+
+  private ownShips(): ShipState[] {
+    return shipsOf(this.state, this.me);
+  }
+
+  private selectedShip(): ShipState | null {
+    const s = this.state.ships.find((x) => x.id === this.selected);
+    return s && !s.sunk ? s : null;
+  }
+
+  // ---- Übergabe ------------------------------------------------------------
+
+  private showHandover(): void {
+    this.mode = 'handover';
+    this.clearHud();
+    this.world.clearPreviews();
+    const p = currentPlayer(this.state);
+    const summary = this.pendingRoundSummary;
+    this.pendingRoundSummary = [];
+    const card = el('div', { class: 'card title-card', style: 'min-width:320px' },
+      el('div', { class: 'label', text: `Runde ${this.state.round}${this.state.options.roundLimit ? ` von ${this.state.options.roundLimit}` : ''}` }),
+      el('p', { text: 'Gib das Gerät an', style: 'margin:10px 0 0' }),
+      el('div', { class: 'handover-name' }, el('span', { class: 'dot', style: `background:${colorCss(p.color)};width:18px;height:18px` }), p.name),
+      summary.length > 0 ? el('div', {}, el('div', { class: 'label', text: 'Rundenende' }),
+        el('ul', { class: 'log-list' }, ...summary.map((l) => el('li', { text: l.text })))) : null,
+      button(`Ich bin ${p.name} – los geht's`, () => this.beginTurn(), 'primary big-action'),
+    );
+    this.setOverlay(el('div', { class: 'overlay opaque' }, card));
+  }
+
+  private beginTurn(): void {
+    this.setOverlay(null);
+    const own = this.ownShips();
+    this.selected = own[0]?.id ?? null;
+    const sel = this.selectedShip();
+    if (sel) {
+      const pos = toWorld(sel.motion.x, sel.motion.y, new THREE.Vector3());
+      this.engine.rig.setTarget(pos, true);
+      this.engine.rig.setView(-sel.motion.heading + 0.5, 0.42, Math.max(450, SHIP_CLASSES[sel.classId].length * 3.2), true);
+    }
+    if (this.state.phase === 'move') this.enterPlan();
+    else this.enterFire();
+  }
+
+  // ---- Bewegungsplanung ----------------------------------------------------
+
+  private enterPlan(): void {
+    this.mode = 'plan';
+    this.world.selected = this.selected;
+    this.renderStatus('Bewegung planen');
+    this.renderPlanHud();
+    this.updatePreviews();
+  }
+
+  private renderStatus(phase: string): void {
+    const p = currentPlayer(this.state);
+    this.status.replaceChildren(
+      el('span', { text: `Runde ${this.state.round}` }), ' · ',
+      el('span', { class: 'dot', style: `background:${colorCss(p.color)}` }), p.name,
+      el('span', { class: 'phase', text: phase }));
+  }
+
+  /** Nächstes/vorheriges eigenes Schiff wählen. */
+  private cycleShip(dir: number): void {
+    const own = this.ownShips();
+    if (own.length === 0) return;
+    const i = Math.max(0, own.findIndex((s) => s.id === this.selected));
+    const next = own[(i + dir + own.length) % own.length]!;
+    this.select(next.id, true);
+  }
+
+  private renderPlanHud(): void {
+    const ship = this.selectedShip();
+    this.left.replaceChildren(ship ? this.infoPanel(ship) : el('div'));
+    this.action.replaceChildren(button('Ausführen ▶', () => this.execute(), 'primary big-action'));
+    if (!ship) {
+      this.right.replaceChildren();
+      this.bottom.replaceChildren();
+      return;
+    }
+    const orders = ship.orders;
+    const telegraph = el('div', { class: 'panel col telegraph' },
+      ...TELEGRAPH_ORDER.slice().reverse().map((t) =>
+        button(TELEGRAPH_LABEL[t], () => this.changeOrders({ ...orders, telegraph: t }), `small ${orders.telegraph === t ? 'active' : ''}`)));
+    this.right.replaceChildren(telegraph);
+
+    const slider = el('input', { type: 'range', min: -35, max: 35, step: 5,
+      value: orders.helm.mode === 'rudder' ? Math.round(orders.helm.rudder * 35) : 0 });
+    const valueLabel = el('div', { class: 'rudder-value', text: helmText(orders.helm) });
+    slider.addEventListener('input', () => {
+      const helm: HelmOrder = { mode: 'rudder', rudder: Number(slider.value) / 35 };
+      valueLabel.textContent = helmText(helm);
+      this.changeOrders({ ...this.selectedShip()!.orders, helm }, false);
+    });
+    slider.addEventListener('change', () => this.renderPlanHud());
+    this.bottom.replaceChildren(el('div', { class: 'panel rudder-panel' },
+      el('span', { class: 'label', text: 'Ruder' }),
+      button('Bb', () => this.changeOrders({ ...orders, helm: { mode: 'rudder', rudder: -1 } }), 'small'),
+      slider,
+      button('Stb', () => this.changeOrders({ ...orders, helm: { mode: 'rudder', rudder: 1 } }), 'small'),
+      valueLabel,
+      button('Mitte', () => this.changeOrders({ ...orders, helm: { mode: 'rudder', rudder: 0 } }), 'small')));
+  }
+
+  private infoPanel(ship: ShipState): HTMLElement {
+    const spec = SHIP_CLASSES[ship.classId];
+    const owner = playerById(this.state, ship.owner);
+    const pct = Math.round((ship.structure / spec.structure) * 100);
+    const m = this.world.displayMotion(ship.id) ?? ship.motion;
+    const own = ship.owner === this.me && this.ownShips().length > 1;
+    return el('div', { class: 'panel info compact' },
+      el('div', { class: 'ship-switch' },
+        own ? button('◀', () => this.cycleShip(-1), 'small') : null,
+        el('h3', { text: ship.name }),
+        own ? button('▶', () => this.cycleShip(1), 'small') : null),
+      el('div', { class: 'sub', text: `${spec.name}${owner && owner.id !== this.me ? ` · ${owner.name}` : ''}` }),
+      el('table', {},
+        tr('Zustand', el('span', {}, el('span', { class: 'bar' }, el('i', { style: `width:${pct}%;background:${pct > 60 ? 'var(--ok)' : pct > 30 ? 'var(--accent)' : 'var(--danger)'}` })), ` ${pct}%`)),
+        tr('Fahrt', `${msToKnots(m.speed).toFixed(1)} kn`),
+        tr('Kurs', `${pad3(headingToDegrees(m.heading))}°`)));
+  }
+
+  private changeOrders(orders: MotionOrders, rerender = true): void {
+    const ship = this.selectedShip();
+    if (!ship || this.mode !== 'plan') return;
+    this.commit(setOrders(this.state, ship.id, orders), false);
+    this.updatePreviews();
+    if (rerender) this.renderPlanHud();
+  }
+
+  private updatePreviews(): void {
+    if (this.mode !== 'plan') return;
+    const color = currentPlayer(this.state).color;
+    for (const s of this.ownShips()) {
+      const spec = SHIP_CLASSES[s.classId];
+      const a = simulatePath(s.motion, s.orders, spec, 60, undefined, 1);
+      const b = simulatePath(a.final, s.orders, spec, 60, undefined, 1);
+      this.world.setPreview(s.id, a.samples, b.samples, color, s.id === this.selected);
+    }
+  }
+
+  private select(id: string, focus: boolean): void {
+    this.selected = id;
+    this.world.selected = id;
+    if (focus) {
+      const pos = this.world.positionOf(id);
+      const ship = this.selectedShip();
+      if (pos && ship) this.engine.rig.focus(pos, Math.max(350, SHIP_CLASSES[ship.classId].length * 3));
+    }
+    if (this.mode === 'plan') { this.renderPlanHud(); this.updatePreviews(); }
+    if (this.mode === 'fire') this.firePanel?.selectShip(id);
+  }
+
+  // ---- Tippen ----------------------------------------------------------------
+
+  private handleTap(x: number, y: number): void {
+    if (this.mode !== 'plan' && this.mode !== 'fire') return;
+    const hit = this.world.pick(x, y);
+    if (hit.shipId) {
+      const ship = this.state.ships.find((s) => s.id === hit.shipId);
+      if (!ship) return;
+      if (ship.owner === this.me) this.select(ship.id, false);
+      else if (this.mode === 'fire') this.firePanel?.tapEnemy(ship.id);
+      else this.toast(`${ship.name} (${SHIP_CLASSES[ship.classId].name}, ${playerById(this.state, ship.owner)?.name ?? ''})`);
+      return;
+    }
+    if (this.mode === 'plan' && hit.water) {
+      // Kurs auf den angetippten Punkt
+      const ship = this.selectedShip();
+      if (!ship) return;
+      const course = wrapAngle(Math.atan2(hit.water.x - ship.motion.x, hit.water.y - ship.motion.y));
+      this.changeOrders({ ...ship.orders, helm: { mode: 'course', course } });
+    } else if (this.mode === 'fire' && hit.water) {
+      this.firePanel?.tapWater(hit.water);
+    }
+  }
+
+  private handleDoubleTap(x: number, y: number): void {
+    const hit = this.world.pick(x, y);
+    if (!hit.shipId) return;
+    const pos = this.world.positionOf(hit.shipId);
+    const ship = this.state.ships.find((s) => s.id === hit.shipId);
+    if (pos && ship) this.engine.rig.focus(pos, Math.max(300, SHIP_CLASSES[ship.classId].length * 2.6));
+  }
+
+  // ---- Ausführen -------------------------------------------------------------
+
+  private execute(): void {
+    if (this.mode !== 'plan') return;
+    const result = executeMovement(this.state);
+    this.mode = 'animating';
+    this.world.clearPreviews();
+    this.commit(result.state);
+    this.renderStatus('Schiffe fahren …');
+    this.left.replaceChildren();
+    this.bottom.replaceChildren();
+    this.right.replaceChildren();
+    this.action.replaceChildren(button('Überspringen ⏭', () => this.world.finishAnimation(), 'big-action'));
+    void this.world.playMovement(result.paths, MOVE_ANIM_SECONDS).then(() => {
+      for (const c of result.collisions) {
+        const a = this.state.ships.find((s) => s.id === c.a), b = this.state.ships.find((s) => s.id === c.b);
+        this.toast(`Kollision: ${a?.name ?? '?'} und ${b?.name ?? '?'}!`);
+      }
+      for (const id of result.edgeStops) {
+        this.toast(`${this.state.ships.find((s) => s.id === id)?.name ?? 'Schiff'} hat den Kartenrand erreicht.`);
+      }
+      if (this.state.phase === 'gameOver') this.showGameOver();
+      else this.enterFire();
+    });
+  }
+
+  // ---- Feuer ---------------------------------------------------------------
+
+  private enterFire(): void {
+    this.mode = 'fire';
+    this.renderStatus('Feuer');
+    this.world.selected = this.selected;
+    this.firePanel?.dispose();
+    this.firePanel = new FirePanel({
+      engine: this.engine,
+      world: this.world,
+      getState: () => this.state,
+      commit: (s) => this.commit(s),
+      selected: () => this.selected,
+      select: (id) => this.select(id, true),
+      settings: this.deps.settings,
+      toast: (t) => this.toast(t),
+      left: this.left,
+      right: this.right,
+      action: this.action,
+      bottom: this.bottom,
+      infoPanel: (s) => this.infoPanel(s),
+      endTurn: () => this.finishTurn(),
+      gameOver: () => this.showGameOver(),
+    });
+  }
+
+  private finishTurn(): void {
+    if (this.mode !== 'fire') return;
+    this.firePanel?.dispose();
+    this.firePanel = null;
+    const before = this.state.round;
+    const r = endTurn(this.state);
+    this.commit(r.state);
+    if (r.roundEnded) {
+      this.pendingRoundSummary = this.state.log.filter((l) => l.round === before && l.player === null);
+    }
+    if (this.state.phase === 'gameOver') this.showGameOver();
+    else this.showHandover();
+  }
+
+  // ---- Spielende -------------------------------------------------------------
+
+  private showGameOver(): void {
+    this.mode = 'over';
+    this.clearHud();
+    this.world.clearPreviews();
+    const winner = this.state.winner !== null ? playerById(this.state, this.state.winner) : null;
+    const rows = [...this.state.players].sort((a, b) => b.sunkTonnage - a.sunkTonnage).map((p) =>
+      el('tr', {},
+        el('td', {}, el('span', { class: 'dot', style: `background:${colorCss(p.color)}` }), p.name),
+        el('td', { text: `${p.sunkTonnage.toLocaleString('de-DE')} t versenkt` }),
+        el('td', { text: `${shipsOf(this.state, p.id).length} Schiffe übrig` })));
+    this.setOverlay(el('div', { class: 'overlay' }, el('div', { class: 'card title-card' },
+      el('div', { class: 'label', text: `Partie beendet nach Runde ${Math.min(this.state.round, this.state.options.roundLimit || this.state.round)}` }),
+      el('div', { class: 'handover-name' }, winner
+        ? el('span', {}, el('span', { class: 'dot', style: `background:${colorCss(winner.color)};width:18px;height:18px` }), `${winner.name} gewinnt!`)
+        : 'Unentschieden'),
+      el('table', { class: 'info', style: 'margin:0 auto 14px;text-align:left' }, ...rows),
+      el('div', { class: 'row', style: 'justify-content:center' },
+        button('Karte ansehen', () => { this.setOverlay(null); this.engine.rig.toggleOverview(); this.action.replaceChildren(button('Zum Hauptmenü', () => this.deps.gameFinished(), 'primary')); }),
+        button('Zum Hauptmenü', () => this.deps.gameFinished(), 'primary')))));
+  }
+
+  // ---- Allgemein -------------------------------------------------------------
+
+  private openPauseMenu(): void {
+    if (this.overlay && this.mode === 'handover') return;
+    const close = (): void => pause.remove();
+    const pause = el('div', { class: 'overlay' }, el('div', { class: 'card title-card' },
+      el('h2', { text: 'Pause' }),
+      el('div', { class: 'menu-buttons' },
+        button('Weiterspielen', close, 'primary'),
+        button('Einstellungen', () => { close(); this.deps.openSettings(); }),
+        button('Hauptmenü (Partie bleibt gespeichert)', () => { close(); this.deps.exitToMenu(); }))));
+    this.root.append(pause);
+  }
+
+  onBack(): void {
+    const existing = this.root.querySelector('.overlay:not(.opaque)');
+    if (existing && existing !== this.overlay) existing.remove();
+    else if (this.mode !== 'handover' && this.mode !== 'over') this.openPauseMenu();
+  }
+
+  private setOverlay(o: HTMLElement | null): void {
+    this.overlay?.remove();
+    this.overlay = o;
+    if (o) this.root.append(o);
+    this.topRight.style.visibility = this.mode === 'handover' ? 'hidden' : '';
+  }
+
+  private clearHud(): void {
+    this.action.replaceChildren();
+    this.left.replaceChildren();
+    this.right.replaceChildren();
+    this.bottom.replaceChildren();
+    this.status.replaceChildren();
+  }
+
+  toast(text: string): void {
+    const t = el('div', { class: 'toast', style: 'position:static;transform:none;margin-bottom:6px', text });
+    this.toastBox.append(t);
+    window.setTimeout(() => { t.style.opacity = '0'; }, 2600);
+    window.setTimeout(() => t.remove(), 3000);
+  }
+
+  private infoTimer = 0;
+
+  update(dt: number): void {
+    this.world.update(dt, this.state, this.mode === 'handover' ? null : this.me);
+    if (this.mode === 'animating' && this.selected) {
+      const pos = this.world.positionOf(this.selected);
+      this.engine.rig.follow = pos;
+    } else if (this.engine.rig.follow) {
+      this.engine.rig.follow = null;
+    }
+    this.firePanel?.update(dt);
+    // Infopanel während der Animation regelmäßig aktualisieren
+    this.infoTimer += dt;
+    if (this.mode === 'animating' && this.infoTimer > 0.25) {
+      this.infoTimer = 0;
+      const s = this.selectedShip();
+      if (s) this.left.replaceChildren(this.infoPanel(s));
+    }
+  }
+
+  dispose(): void {
+    window.clearTimeout(this.saveTimer);
+    this.firePanel?.dispose();
+    this.world.dispose();
+    this.engine.rig.onTap = null;
+    this.engine.rig.onDoubleTap = null;
+    this.engine.rig.follow = null;
+    this.root.remove();
+  }
+}
+
+function tr(k: string, v: string | Node): HTMLTableRowElement {
+  return el('tr', {}, el('td', { text: k }), el('td', {}, v));
+}
+
+function pad3(n: number): string {
+  return n.toString().padStart(3, '0');
+}
+
+export function helmText(h: HelmOrder): string {
+  if (h.mode === 'course') return `Kurs ${pad3(headingToDegrees(h.course))}°`;
+  const deg = Math.round(Math.abs(h.rudder) * 35);
+  if (deg === 0) return 'Ruder mittschiffs';
+  return `${deg}° ${h.rudder < 0 ? 'Backbord' : 'Steuerbord'}`;
+}

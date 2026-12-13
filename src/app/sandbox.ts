@@ -8,12 +8,13 @@ import { SIM_DT, headingToDegrees, msToKnots } from '../core/units';
 import type { Engine } from '../render/engine';
 import { ShipView, toWorld } from '../render/shipView';
 import { button, el } from '../ui/dom';
+import type { Screen } from './screen';
 
 /**
  * Meilenstein 1: Testfahrt mit einem frei steuerbaren Schiff (Echtzeit).
  * Nutzt bereits die deterministische Fahrdynamik der Spiellogik.
  */
-export class Sandbox {
+export class Sandbox implements Screen {
   private classId: ShipClassId = 'destroyer';
   private nationId: NationId = 'km';
   private state: MotionState = { x: 0, y: 0, heading: 0, speed: 0, rudder: 0 };
@@ -31,7 +32,7 @@ export class Sandbox {
   private toastEl: HTMLElement | null = null;
   private toastTimer = 0;
 
-  constructor(private readonly engine: Engine, ui: HTMLElement, private readonly openSettings: () => void) {
+  constructor(private readonly engine: Engine, ui: HTMLElement, private readonly openSettings: () => void, private readonly exit: () => void) {
     this.view = this.createView();
     this.engine.rig.setTarget(this.view.position, true);
     this.engine.rig.onDoubleTap = (x, y) => this.pick(x, y);
@@ -66,7 +67,7 @@ export class Sandbox {
         el('div', { class: 'row' },
           button('Schiff', () => { selector.style.display = selector.style.display === 'none' ? 'flex' : 'none'; }, 'small'),
           button('Karte', () => { this.engine.rig.toggleOverview(); if (!this.engine.rig.isOverview && this.following) this.engine.rig.focus(this.view.position); }, 'small'),
-          this.followBtn, this.scaleBtn, button('⚙', () => this.openSettings(), 'small')),
+          this.followBtn, this.scaleBtn, button('⚙', () => this.openSettings(), 'small'), button('✕', () => this.exit(), 'small')),
         selector),
       el('div', { class: 'hud-bottom-right' }, telegraphPanel),
       el('div', { class: 'hud-bottom-center' }, el('div', { class: 'panel row' }, el('div', { class: 'label', text: 'Ruder' }), rudder)),
@@ -155,7 +156,15 @@ export class Sandbox {
     );
   }
 
+  onBack(): void {
+    this.exit();
+  }
+
   dispose(): void {
+    this.engine.rig.onDoubleTap = null;
+    this.engine.rig.onManualPan = null;
+    this.engine.rig.follow = null;
+    this.engine.markers.remove('ship');
     this.view.dispose();
     this.root.remove();
   }

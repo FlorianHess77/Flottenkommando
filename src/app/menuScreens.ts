@@ -1,0 +1,120 @@
+import * as THREE from 'three';
+import { SHIP_CLASSES } from '../core/config/ships';
+import { NATIONS, NATION_ORDER, PLAYER_COLORS, type NationId } from '../core/config/nations';
+import { DEFAULT_FLEET, type GameSetup, type PlayerSetup } from '../core/setup';
+import type { Engine } from '../render/engine';
+import { ShipView } from '../render/shipView';
+import { button, el } from '../ui/dom';
+import type { Screen } from './screen';
+
+/** Hauptmenü mit langsam kreisender Kamera um ein Schlachtschiff. */
+export class MenuScreen implements Screen {
+  private readonly root: HTMLElement;
+  private readonly view: ShipView;
+  private angle = 0;
+
+  constructor(
+    private readonly engine: Engine,
+    ui: HTMLElement,
+    actions: { hasSave: boolean; onNew: () => void; onResume: () => void; onSandbox: () => void; onSettings: () => void },
+  ) {
+    this.view = new ShipView(SHIP_CLASSES.battleship, NATIONS.km, PLAYER_COLORS[1]!.hex, engine);
+    engine.rig.setTarget(new THREE.Vector3(0, 10, 0), true);
+    engine.rig.focus(new THREE.Vector3(0, 10, 0), 420);
+    engine.rig.enabled = false;
+    this.root = el('div', { class: 'overlay', style: 'background:transparent;justify-content:flex-start' },
+      el('div', { class: 'card title-card', style: 'margin-left:4vw;background:rgba(10,22,36,0.82)' },
+        el('h1', { text: 'FLOTTENKOMMANDO' }),
+        el('div', { class: 'subtitle', text: 'Seekrieg 1939 – 1945' }),
+        el('div', { class: 'menu-buttons' },
+          actions.hasSave ? button('Partie fortsetzen', actions.onResume, 'primary') : null,
+          button('Neue Partie', actions.onNew, actions.hasSave ? '' : 'primary'),
+          button('Testfahrt', actions.onSandbox),
+          button('Einstellungen', actions.onSettings))));
+    ui.append(this.root);
+  }
+
+  update(dt: number): void {
+    this.angle += dt * 0.06;
+    this.engine.rig.setView(this.angle + 2.2, 0.12, 420, true);
+    this.view.update({ x: 0, y: 0, heading: 0, speed: 1, rudder: 0 }, dt, this.engine.time);
+  }
+
+  dispose(): void {
+    this.engine.rig.enabled = true;
+    this.view.dispose();
+    this.root.remove();
+  }
+}
+
+/** Partie einrichten: Spielerzahl, Namen, Farben, Nationen, Rundenlimit. */
+export class SetupScreen implements Screen {
+  private readonly root: HTMLElement;
+  private count = 2;
+  private roundLimit = 0;
+  private readonly players: PlayerSetup[] = NATION_ORDER.map((nation, i) => ({
+    name: `Spieler ${i + 1}`,
+    color: PLAYER_COLORS[i]!.hex,
+    nation: nation as NationId,
+    fleet: [...DEFAULT_FLEET],
+  }));
+
+  constructor(ui: HTMLElement, private readonly onStart: (setup: GameSetup) => void, private readonly onBackToMenu: () => void) {
+    this.root = el('div', { class: 'overlay opaque' });
+    ui.append(this.root);
+    this.render();
+  }
+
+  private render(): void {
+    const playerRows = this.players.slice(0, this.count).map((p, i) => {
+      const name = el('input', { class: 'text', type: 'text', value: p.name, maxlength: 16, enterkeyhint: 'done', autocomplete: 'off' });
+      name.addEventListener('input', () => (p.name = name.value));
+      name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
+      const usedColors = new Set(this.players.slice(0, this.count).filter((_, k) => k !== i).map((q) => q.color));
+      return el('div', { class: 'setup-player' },
+        el('div', { class: 'label', text: `Spieler ${i + 1}` }), name,
+        el('div', { class: 'label', text: 'Farbe' }),
+        el('div', { class: 'row wrap' }, ...PLAYER_COLORS.map((c) => {
+          const b = button('', () => { p.color = c.hex; this.render(); }, `swatch ${p.color === c.hex ? 'active' : ''}`);
+          b.style.background = `#${c.hex.toString(16).padStart(6, '0')}`;
+          b.setAttribute('aria-label', c.name);
+          b.disabled = usedColors.has(c.hex);
+          return b;
+        })),
+        el('div', { class: 'label', text: 'Nation' }),
+        el('div', { class: 'row wrap' }, ...NATION_ORDER.map((n) =>
+          button(NATIONS[n].name, () => { p.nation = n; this.render(); }, `small ${p.nation === n ? 'active' : ''}`))),
+      );
+    });
+    const fleetText = DEFAULT_FLEET.map((c) => SHIP_CLASSES[c].name).join(', ');
+    this.root.replaceChildren(el('div', { class: 'card', style: 'width:min(720px,100%)' },
+      el('h2', { text: 'Neue Partie' }),
+      el('div', { class: 'row wrap', style: 'margin-bottom:10px;justify-content:space-between' },
+        el('div', { class: 'row' }, el('span', { class: 'label', text: 'Spieler' }),
+          ...[2, 3, 4].map((n) => button(String(n), () => { this.count = n; this.render(); }, `small ${this.count === n ? 'active' : ''}`))),
+        el('div', { class: 'row' }, el('span', { class: 'label', text: 'Rundenlimit' }),
+          ...[0, 10, 15, 20].map((n) => button(n === 0 ? 'Aus' : String(n), () => { this.roundLimit = n; this.render(); }, `small ${this.roundLimit === n ? 'active' : ''}`)))),
+      ...playerRows,
+      el('p', { text: `Flotte je Spieler: ${fleetText}. (Flottenbau mit Punktebudget folgt in Meilenstein 8.)` }),
+      el('div', { class: 'row', style: 'justify-content:space-between' },
+        button('Zurück', this.onBackToMenu),
+        button('Partie starten', () => this.start(), 'primary big-action')),
+    ));
+  }
+
+  private start(): void {
+    const players = this.players.slice(0, this.count).map((p, i) => ({ ...p, name: p.name.trim() || `Spieler ${i + 1}` }));
+    const seed = (Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0;
+    this.onStart({ players, seed, options: { roundLimit: this.roundLimit } });
+  }
+
+  onBack(): void {
+    this.onBackToMenu();
+  }
+
+  update(): void {}
+
+  dispose(): void {
+    this.root.remove();
+  }
+}

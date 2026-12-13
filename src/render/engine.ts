@@ -14,7 +14,7 @@ export class Engine {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly rig: CameraRig;
-  readonly ocean: Ocean;
+  ocean: Ocean;
   readonly sky = new Sky();
   readonly sun = new THREE.DirectionalLight(0xffffff, 1.5);
   readonly hemi = new THREE.HemisphereLight(0xbcd0e0, 0x203040, 1);
@@ -23,7 +23,7 @@ export class Engine {
   waves: Wave[] = makeWaves(2, 0);
   look: EnvironmentLook = computeLook('day', 0, 0);
   time = 0;
-  readonly quality: Quality;
+  quality: Quality;
 
   constructor(readonly canvas: HTMLCanvasElement, quality: Quality) {
     this.quality = quality;
@@ -33,8 +33,7 @@ export class Engine {
       powerPreference: 'high-performance',
       stencil: false,
     });
-    const maxRatio = quality === 'low' ? 1 : quality === 'medium' ? 1.5 : 2;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxRatio));
+    this.applyPixelRatio();
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.rig = new CameraRig(canvas, 1);
     this.ocean = new Ocean(quality);
@@ -44,7 +43,28 @@ export class Engine {
     this.resize();
   }
 
+  private applyPixelRatio(): void {
+    const maxRatio = this.quality === 'low' ? 1 : this.quality === 'medium' ? 1.5 : 2;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxRatio));
+  }
+
+  /** Grafikqualität ändern (Kantenglättung wirkt erst nach Neustart der App). */
+  setQuality(q: Quality): void {
+    if (q === this.quality) return;
+    this.quality = q;
+    this.applyPixelRatio();
+    this.scene.remove(this.ocean.mesh);
+    this.ocean.dispose();
+    this.ocean = new Ocean(q);
+    this.scene.add(this.ocean.mesh);
+    this.setEnvironment(this.env.time, this.env.fog, this.env.rain, this.env.seaState, this.env.windDir);
+    this.resize();
+  }
+
+  private env = { time: 'day' as TimeOfDay, fog: 0, rain: 0, seaState: 2, windDir: 0 };
+
   setEnvironment(time: TimeOfDay, fog: number, rain: number, seaState: number, windDir: number): void {
+    this.env = { time, fog, rain, seaState, windDir };
     this.look = computeLook(time, fog, rain);
     const l = this.look;
     this.waves = makeWaves(seaState, windDir);

@@ -1,0 +1,117 @@
+/**
+ * Erzeugen einer neuen Partie: Spieler, Flotten, Startaufstellung.
+ */
+import { SHIP_CLASSES, type ShipClassId } from './config/ships';
+import { NATIONS, type NationId } from './config/nations';
+import { telegraphSpeed } from './kinematics';
+import { createRng } from './rng';
+import { STATE_VERSION, type GameOptions, type GameState, type ShipState } from './state';
+import { MAP_HALF, wrapAngle } from './units';
+
+export interface PlayerSetup {
+  name: string;
+  color: number;
+  nation: NationId;
+  fleet: ShipClassId[];
+}
+
+export interface GameSetup {
+  players: PlayerSetup[];
+  seed: number;
+  options: GameOptions;
+}
+
+/** Punktebudget für den Flottenbau (gleich für alle Spieler). */
+export const FLEET_BUDGET = 1000;
+
+/** Standardflotte (bis zum Flottenbau in Meilenstein 8). */
+export const DEFAULT_FLEET: ShipClassId[] = ['battleship', 'heavyCruiser', 'destroyer', 'destroyer'];
+
+export function fleetCost(fleet: readonly ShipClassId[]): number {
+  return fleet.reduce((sum, id) => sum + SHIP_CLASSES[id].points, 0);
+}
+
+/** Abstand der Startgruppen vom Kartenrand (Mitte der Formation). */
+const EDGE_OFFSET = 900;
+/** Abstand der Schiffe in der Startformation (Dwarslinie). */
+const FORMATION_SPACING = 750;
+
+/**
+ * Startpunkt (Mitte der Formation) für Spieler i von n: gleichmäßig verteilte Peilungen
+ * vom Kartenmittelpunkt aus, auf den quadratischen Kartenrand projiziert.
+ * Spieler 1 beginnt im Süden.
+ */
+export function startPosition(i: number, n: number): { x: number; y: number; heading: number } {
+  const bearing = Math.PI + (i * 2 * Math.PI) / n;
+  const dx = Math.sin(bearing), dy = Math.cos(bearing);
+  const r = (MAP_HALF - EDGE_OFFSET) / Math.max(Math.abs(dx), Math.abs(dy));
+  const x = dx * r, y = dy * r;
+  // Blick zur Kartenmitte
+  const heading = wrapAngle(Math.atan2(-x, -y));
+  return { x, y, heading };
+}
+
+export function createGame(setup: GameSetup): GameState {
+  if (setup.players.length < 2 || setup.players.length > 4) {
+    throw new Error('Es werden 2 bis 4 Spieler benötigt.');
+  }
+  const state: GameState = {
+    version: STATE_VERSION,
+    seed: setup.seed >>> 0,
+    rng: createRng(setup.seed),
+    round: 1,
+    current: 0,
+    phase: 'move',
+    players: setup.players.map((p, i) => ({
+      id: i,
+      name: p.name.trim() || `Spieler ${i + 1}`,
+      color: p.color,
+      nation: p.nation,
+      eliminated: false,
+      sunkTonnage: 0,
+    })),
+    ships: [],
+    options: { ...setup.options },
+    log: [],
+    winner: null,
+    nextId: 1,
+  };
+
+  setup.players.forEach((p, i) => {
+    const start = startPosition(i, setup.players.length);
+    // Größte Schiffe in die Mitte der Formation
+    const fleet = [...p.fleet].sort((a, b) => SHIP_CLASSES[b].length - SHIP_CLASSES[a].length);
+    const order: ShipClassId[] = [];
+    fleet.forEach((c, k) => (k % 2 === 0 ? order.push(c) : order.unshift(c)));
+    const used = new Map<ShipClassId, number>();
+    const rightX = Math.cos(start.heading), rightY = -Math.sin(start.heading);
+    order.forEach((classId, k) => {
+      const offset = (k - (order.length - 1) / 2) * FORMATION_SPACING;
+      const spec = SHIP_CLASSES[classId];
+      const n = used.get(classId) ?? 0;
+      used.set(classId, n + 1);
+      const names = NATIONS[p.nation].shipNames[classId];
+      const name = names[n % names.length] ?? spec.name;
+      const ship: ShipState = {
+        id: `s${state.nextId++}`,
+        owner: i,
+        classId,
+        name: n >= names.length ? `${name} ${Math.floor(n / names.length) + 1}` : name,
+        motion: {
+          x: start.x + rightX * offset,
+          y: start.y + rightY * offset,
+          heading: start.heading,
+          speed: telegraphSpeed(spec, 'half'),
+          rudder: 0,
+        },
+        orders: { telegraph: 'half', helm: { mode: 'rudder', rudder: 0 } },
+        structure: spec.structure,
+        buoyancy: spec.buoyancy,
+        sunk: false,
+        sunkRound: null,
+      };
+      state.ships.push(ship);
+    });
+  });
+  return state;
+}

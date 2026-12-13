@@ -3,8 +3,8 @@
 Rundenbasiertes 3D-Seekriegsspiel im Zweiten Weltkrieg, als installierbare Web-App (PWA)
 für **Android** (Chrome). Auf dem iPhone über Safari läuft sie ebenfalls. 2–4 Spieler spielen jeder gegen jeden an einem Gerät (Hot-Seat).
 
-> **Stand: Meilenstein 1 von 8.** Projektgerüst, 3D-Meer, Kamera, ein steuerbares Schiff im
-> Testmodus („Testfahrt“), PWA-Grundlage und automatisches Deployment.
+> **Stand: Meilenstein 2 von 8.** Hot-Seat-Partien für 2–4 Spieler mit Bewegungsplanung,
+> Bewegungsanimation, Kollisionen, Übergabebildschirm und automatischem Speichern.
 
 ## Spielen
 
@@ -30,23 +30,43 @@ App über das neue Symbol starten.
 
 Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt (etwa im Browser-Tab), erscheint im Hochformat der Hinweis, das Gerät zu drehen.
 
-### Bedienung (Stand Meilenstein 1)
+### Spielablauf
+
+1. **Hauptmenü → Neue Partie:** Spielerzahl (2–4), Namen, Farben, Nationen und optional ein
+   Rundenlimit wählen.
+2. **Übergabe:** Vor jedem Zug verdeckt ein Bildschirm alles: „Gib das Gerät an …“. Erst wenn
+   der richtige Spieler tippt, geht es weiter.
+3. **Bewegung planen:** Für jedes eigene Schiff (Wechsel mit ◀ ▶ oder durch Antippen des
+   Schiffs) Fahrtstufe (rechts) und Ruder (unten) einstellen. Alternativ aufs Wasser tippen:
+   Das Schiff steuert dann diesen Kurs an. Die **gelbe Linie** zeigt den Weg der nächsten Minute
+   inklusive Beschleunigung und Wendekreis, die gestrichelte Linie die Minute danach.
+4. **Ausführen ▶:** Alle eigenen Schiffe fahren gleichzeitig. Die Animation dauert etwa 5 Sekunden
+   und lässt sich überspringen. Bei Kollisionen erhalten beide Schiffe Schaden.
+5. **Feuer:** Artillerie folgt in Meilenstein 3. Dann **Zug beenden ✓**.
+6. Haben alle Spieler gezogen, wird das **Rundenende** aufgelöst (ab Meilenstein 4/5: Torpedos,
+   Brände, Wassereinbruch), und Runde +1 beginnt.
+7. **Sieg:** Es gewinnt, wer als Letzter schwimmende Schiffe hat. Mit Rundenlimit gewinnt nach der
+   letzten Runde die meiste versenkte Tonnage (bei Gleichstand die meiste verbliebene).
+
+Der Spielstand wird nach **jeder Aktion** gespeichert (IndexedDB). Wird die App geschlossen, auch
+mitten in einer Animation, geht es über **Partie fortsetzen** an derselben Stelle weiter. Zuerst
+kommt dann der Übergabebildschirm.
+
+### Bedienung
 
 | Geste / Taste | Wirkung |
 | --- | --- |
 | Ein Finger wischen | Kamera drehen und neigen |
 | Zwei Finger auseinander/zusammen | Zoomen |
-| Zwei Finger gemeinsam schieben | Kamera verschieben (beendet „Folgen“) |
-| Doppeltipp auf ein Schiff | Schiff fokussieren |
+| Zwei Finger gemeinsam schieben | Kamera verschieben |
+| Tippen auf eigenes Schiff | Schiff auswählen |
+| Tippen aufs Wasser (Planung) | Zielkurs auf diesen Punkt |
+| Doppeltipp auf ein Schiff | Kamera fokussiert das Schiff |
 | **Karte** | Übersichtskarte von oben (Norden oben, 1-km-Gitter) |
-| **Folgen** | Kamera folgt dem Schiff |
-| **×1 / ×4 / ×10** | Zeitraffer im Testmodus |
-| **Schiff** | Schiffsklasse und Nation für die Testfahrt wählen |
-| **Fahrt** (rechts) | Maschinentelegraf: Voll, 3/4, 1/2, 1/4, Stopp, Rückwärts |
-| **Ruder** (unten) | hart Backbord … mittschiffs … hart Steuerbord |
-| ⚙ | Einstellungen (Grafikqualität) |
+| **☰** / Android-Zurück-Taste | Pausenmenü (Einstellungen, Hauptmenü) |
 
 Am Desktop gilt: linke Maustaste dreht, rechte Maustaste verschiebt, das Mausrad zoomt.
+Im Hauptmenü gibt es außerdem die **Testfahrt**, in der man ein einzelnes Schiff in Echtzeit fährt.
 
 ## Entwicklung
 
@@ -73,12 +93,17 @@ src/
   core/            Reine Spiellogik: deterministisch, serialisierbar, ohne DOM und Three.js
     config/        ZENTRALE KONFIGURATION: ships.ts (Schiffsklassen), nations.ts
     kinematics.ts  Fahrdynamik (Telegraf, Ruder, Wendekreis, Kartenrand)
+    state.ts       Spielzustand (reines JSON)
+    setup.ts       Neue Partie, Startaufstellung
+    turn.ts        Zugablauf, Bewegung ausführen, Rundenende, Sieg
+    collision.ts   Kollisionen (Kapsel-Modell) und Kollisionsschaden
+    serialize.ts   Speichern/Laden mit Prüfung
     rng.ts         Seed-Zufallsgenerator (Zustand = eine Zahl, im Spielstand speicherbar)
     units.ts       Einheiten, Kartengröße, Rundenlänge
   render/          Darstellung (Three.js): liest nur Zustände, schreibt nie in die Logik
   ui/              DOM-Oberfläche
   platform/        Lebenszyklus (Pause im Hintergrund), Einstellungen, später Speicher
-  app/             Spielmodi (aktuell: Testfahrt)
+  app/             Bildschirme: Menü, Partie einrichten, Spiel (Hot-Seat), Testfahrt
 tests/             Vitest-Unit-Tests
 ```
 
@@ -110,6 +135,23 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 - Ruder: Entweder eine feste Ruderlage (−1 … +1) oder ein Zielkurs, den ein einfacher Regler
   selbstständig ansteuert. Die Ruderlage stellt sich mit klassenabhängiger Geschwindigkeit ein,
   und in Kurven verliert das Schiff etwas Fahrt.
+
+**Zugsystem (Meilenstein 2)**
+- In seinem Zug bewegt nur der aktive Spieler seine Schiffe. Die Schiffe der anderen stehen still,
+  denn sie haben in ihrem eigenen Zug bewegt. Das entspricht dem Ablauf von Atlantic Fleet.
+- Befehle bleiben über die Runden erhalten. Wer nichts ändert, fährt mit den alten Befehlen weiter.
+- Die Bewegung wird vollständig berechnet und gespeichert, **bevor** die Animation läuft. Ein
+  Schließen der App mitten in der Animation verliert deshalb nichts.
+- Kollision: Schiffe sind Kapseln (Länge × Breite). Beide Schiffe nehmen Schaden, abhängig von
+  der Relativgeschwindigkeit und dem Massenverhältnis. Bewegte Schiffe bleiben stehen.
+  Kollisionen sinken nicht automatisch, können ein Schiff aber über die Struktur versenken.
+- Start: Jeder Spieler beginnt am Kartenrand (Spieler 1 im Süden, die anderen gleichmäßig
+  verteilt) in Dwarslinie mit 750 m Abstand, alle mit halber Fahrt Richtung Kartenmitte.
+- Standardflotte bis zum Flottenbau (Meilenstein 8): Schlachtschiff, Schwerer Kreuzer,
+  2 Zerstörer.
+- Der Übergabebildschirm ist undurchsichtig. Nach einem Neustart der App erscheint immer zuerst
+  die Übergabe, damit niemand fremde Planungen sieht.
+- Die Android-Zurück-Taste öffnet das Pausenmenü, statt die App zu schließen.
 
 **Nationen**
 - Alle vier Nationen haben **identische Schiffswerte**, damit das Spiel ausgeglichen bleibt. Sie
@@ -152,7 +194,7 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 ## Meilensteine
 
 1. ✅ Projektgerüst, 3D-Meer, Kamera, ein steuerbares Schiff, PWA-Grundlage, Deployment
-2. ⬜ Zugsystem mit Bewegungsplanung und -ausführung, 2–4 Spieler, Übergabebildschirm, Speichern
+2. ✅ Zugsystem mit Bewegungsplanung und -ausführung, 2–4 Spieler, Übergabebildschirm, Speichern
 3. ⬜ Artillerie mit Ballistik, Zielsystem, Granatenkamera
 4. ⬜ Schadensmodell, Brände, Wassereinbruch, Sinken, Siegbedingung
 5. ⬜ Torpedos, U-Boote, Sonar, Wasserbomben

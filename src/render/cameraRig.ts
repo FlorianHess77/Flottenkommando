@@ -65,6 +65,19 @@ export class CameraRig {
     if (distance !== undefined) this.goalDistance = distance;
   }
 
+  /** Blickwinkel setzen (ohne Animation, falls `instant`). */
+  setView(yaw: number, pitch: number, distance?: number, instant = false): void {
+    if (this.overview) this.overview = false;
+    this.goalYaw = yaw;
+    this.goalPitch = pitch;
+    if (distance !== undefined) this.goalDistance = distance;
+    if (instant) {
+      this.yaw = yaw;
+      this.pitch = pitch;
+      if (distance !== undefined) this.distance = distance;
+    }
+  }
+
   toggleOverview(): void {
     if (!this.overview) {
       this.saved = { yaw: this.goalYaw, pitch: this.goalPitch, distance: this.goalDistance };

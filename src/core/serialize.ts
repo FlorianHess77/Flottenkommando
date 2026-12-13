@@ -1,0 +1,53 @@
+/**
+ * Speichern/Laden des Spielzustands als JSON mit Plausibilitätsprüfung.
+ */
+import { SHIP_CLASSES } from './config/ships';
+import { NATIONS } from './config/nations';
+import { STATE_VERSION, type GameState } from './state';
+
+export class SaveFormatError extends Error {}
+
+export function serializeGame(state: GameState): string {
+  return JSON.stringify(state);
+}
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+function num(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+/** Liest einen gespeicherten Zustand ein. Wirft SaveFormatError bei ungültigen Daten. */
+export function deserializeGame(json: string): GameState {
+  let data: unknown;
+  try {
+    data = JSON.parse(json);
+  } catch {
+    throw new SaveFormatError('Spielstand ist kein gültiges JSON.');
+  }
+  if (!isObj(data)) throw new SaveFormatError('Spielstand hat ein ungültiges Format.');
+  if (data.version !== STATE_VERSION) throw new SaveFormatError(`Spielstand-Version ${String(data.version)} wird nicht unterstützt.`);
+  if (!num(data.round) || !num(data.current) || !isObj(data.rng) || !num((data.rng as Record<string, unknown>).s)) {
+    throw new SaveFormatError('Spielstand unvollständig (Runde/Zufallsgenerator).');
+  }
+  if (!['move', 'fire', 'gameOver'].includes(String(data.phase))) throw new SaveFormatError('Unbekannte Phase.');
+  if (!Array.isArray(data.players) || data.players.length < 2) throw new SaveFormatError('Spielerliste fehlt.');
+  for (const p of data.players) {
+    if (!isObj(p) || !num(p.id) || typeof p.name !== 'string' || !(String(p.nation) in NATIONS)) {
+      throw new SaveFormatError('Ungültiger Spielereintrag.');
+    }
+  }
+  if (!Array.isArray(data.ships)) throw new SaveFormatError('Schiffsliste fehlt.');
+  for (const s of data.ships) {
+    if (!isObj(s) || typeof s.id !== 'string' || !(String(s.classId) in SHIP_CLASSES) || !isObj(s.motion)) {
+      throw new SaveFormatError('Ungültiger Schiffseintrag.');
+    }
+    const m = s.motion;
+    if (!num(m.x) || !num(m.y) || !num(m.heading) || !num(m.speed)) throw new SaveFormatError('Ungültige Schiffsposition.');
+  }
+  if ((data.current as number) < 0 || (data.current as number) >= data.players.length) {
+    throw new SaveFormatError('Ungültiger aktueller Spieler.');
+  }
+  return data as unknown as GameState;
+}
