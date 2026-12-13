@@ -108,6 +108,69 @@ export function attachDecal(body: THREE.Object3D, hole: HoleMark, beam: number):
   const s = hole.r * (hole.pen ? 2.4 : 2.0);
   mesh.scale.set(s, s, 1);
   mesh.renderOrder = 3;
+  // Platzhalter: bestimmt Lage und Größe, wird aber nicht selbst gezeichnet (siehe rebuildBatch)
+  mesh.visible = false;
+  mesh.updateMatrix();
   obj.add(mesh);
+  rebuildBatch(obj);
   return mesh;
+}
+
+/** Spur entfernen und die Sammelgeometrie ihres Bauteils neu aufbauen. */
+export function detachDecal(mesh: THREE.Mesh): void {
+  const parent = mesh.parent;
+  mesh.removeFromParent();
+  if (parent) rebuildBatch(parent);
+}
+
+/**
+ * Alle Spuren eines Bauteils (Rumpf oder Turm) zu EINER Geometrie zusammenfassen:
+ * ein Draw Call pro Bauteil statt einer pro Loch – wichtig, wenn sich Treffer ansammeln.
+ */
+function rebuildBatch(parent: THREE.Object3D): void {
+  const parts = parent.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh && c.userData.decal === true && c.userData.batch !== true);
+  let batch = parent.children.find((c) => c.userData.batch === true) as THREE.Mesh | undefined;
+  if (parts.length === 0) {
+    if (batch) {
+      batch.geometry.dispose();
+      batch.removeFromParent();
+    }
+    return;
+  }
+  let count = 0;
+  for (const m of parts) count += m.geometry.attributes.position!.count;
+  const pos = new Float32Array(count * 3);
+  const col = new Float32Array(count * 4);
+  const v = new THREE.Vector3();
+  let o = 0;
+  for (const m of parts) {
+    const gp = m.geometry.attributes.position!;
+    const gc = m.geometry.attributes.color!;
+    for (let i = 0; i < gp.count; i++, o++) {
+      v.fromBufferAttribute(gp, i).applyMatrix4(m.matrix);
+      pos[o * 3] = v.x; pos[o * 3 + 1] = v.y; pos[o * 3 + 2] = v.z;
+      col[o * 4] = gc.getX(i); col[o * 4 + 1] = gc.getY(i); col[o * 4 + 2] = gc.getZ(i); col[o * 4 + 3] = gc.getW(i);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 4));
+  geo.computeBoundingSphere();
+  if (batch) {
+    batch.geometry.dispose();
+    batch.geometry = geo;
+  } else {
+    batch = new THREE.Mesh(geo, shared().material);
+    batch.userData.decal = true;
+    batch.userData.batch = true;
+    batch.renderOrder = 3;
+    parent.add(batch);
+  }
+}
+
+/** Sammelgeometrien unterhalb eines Modells freigeben (beim Entfernen des Schiffs). */
+export function disposeDecalBatches(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    if (o.userData.batch === true) (o as THREE.Mesh).geometry.dispose();
+  });
 }

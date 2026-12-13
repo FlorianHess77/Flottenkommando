@@ -33,6 +33,7 @@ export class Sandbox implements Screen {
   private toastTimer = 0;
 
   constructor(private readonly engine: Engine, ui: HTMLElement, private readonly openSettings: () => void, private readonly exit: () => void) {
+    engine.prewarm();
     this.view = this.createView();
     this.engine.rig.setTarget(this.view.position, true);
     this.engine.rig.onDoubleTap = (x, y) => this.pick(x, y);

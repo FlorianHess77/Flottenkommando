@@ -366,7 +366,16 @@ export function addLog(state: GameState, text: string, player: PlayerId | null =
 
 /** Tiefe Kopie eines Zustands (die Logikfunktionen arbeiten auf Kopien). */
 export function cloneState(state: GameState): GameState {
-  return structuredClone(state);
+  // Schlachtverlauf und Trefferprotokolle wachsen nur durch Anhängen: abgeschlossene Runden
+  // und einzelne Treffereinträge werden nie verändert und können geteilt werden. Das spart
+  // im späten Spiel den Großteil der Kopierzeit (jede Zieländerung erzeugt einen neuen Stand).
+  const history = state.history;
+  const logs = state.ships.map((s) => s.damage.hitLog);
+  const shell = { ...state, history: [] as HistoryRound[], ships: state.ships.map((s) => ({ ...s, damage: { ...s.damage, hitLog: [] as HitRecord[] } })) };
+  const next = structuredClone(shell);
+  next.history = history.map((h) => (h.round < state.round ? h : structuredClone(h)));
+  next.ships.forEach((s, i) => { s.damage.hitLog = logs[i]!.slice(); });
+  return next;
 }
 
 /** Windvektor (m/s), Richtung IN die der Wind weht. */

@@ -7,7 +7,7 @@ import type { Engine } from './engine';
 import { PathRibbon } from './pathRibbon';
 import { ShipView, toWorld } from './shipView';
 import { ParticleSystem } from './particles';
-import { attachDecal, holeKey } from './decals';
+import { attachDecal, detachDecal, disposeDecalBatches, holeKey } from './decals';
 import { floodFraction, listDegrees, trimDegrees } from '../core/damage';
 import { windVector } from '../core/state';
 import { DEG } from '../core/units';
@@ -126,14 +126,52 @@ export class WorldView {
 
   // ---- Einschlagsmarkierungen, Schusslinie, Fadenkreuz -------------------------
 
+  /**
+   * Einschlagsmarkierungen: je Art (Treffer, Fehlschuss, älter) ein InstancedMesh,
+   * also höchstens drei Draw Calls – egal wie viele Einschläge sich ansammeln.
+   */
   setImpactMarkers(markers: { x: number; y: number; hit: boolean; recent: boolean }[]): void {
-    while (this.impactGroup.children.length > markers.length) this.impactGroup.remove(this.impactGroup.children[this.impactGroup.children.length - 1]!);
-    while (this.impactGroup.children.length < markers.length) this.impactGroup.add(new THREE.Mesh(markerRingGeo, this.impactMats.miss));
-    markers.forEach((m, i) => {
-      const mesh = this.impactGroup.children[i] as THREE.Mesh;
-      mesh.material = !m.recent ? this.impactMats.old : m.hit ? this.impactMats.hit : this.impactMats.miss;
-      mesh.position.set(m.x, 0.8, -m.y);
-    });
+    const kinds = { hit: [] as THREE.Vector3[], miss: [] as THREE.Vector3[], old: [] as THREE.Vector3[] };
+    for (const m of markers) kinds[!m.recent ? 'old' : m.hit ? 'hit' : 'miss'].push(new THREE.Vector3(m.x, 0.8, -m.y));
+    for (const k of ['hit', 'miss', 'old'] as const) {
+      const pts = kinds[k];
+      let mesh = this.impactMeshes[k];
+      if (!mesh || mesh.instanceMatrix.count < pts.length) {
+        if (mesh) {
+          this.impactGroup.remove(mesh);
+          mesh.dispose();
+        }
+        mesh = new THREE.InstancedMesh(markerRingGeo, this.impactMats[k], Math.max(32, pts.length * 2));
+        mesh.frustumCulled = false;
+        this.impactMeshes[k] = mesh;
+        this.impactGroup.add(mesh);
+      }
+      mesh.count = pts.length;
+      mesh.userData.points = pts;
+      mesh.visible = pts.length > 0;
+    }
+    this.scaleImpactMarkers();
+  }
+
+  private readonly impactMeshes: Record<'hit' | 'miss' | 'old', THREE.InstancedMesh | null> = { hit: null, miss: null, old: null };
+  private readonly tmpM = new THREE.Matrix4();
+  private readonly tmpS = new THREE.Vector3();
+  private readonly tmpQ = new THREE.Quaternion();
+
+  /** Markierungen bildschirmfest skalieren. */
+  private scaleImpactMarkers(): void {
+    const cam = this.engine.rig.camera;
+    const pxScale = (Math.tan((cam.fov * Math.PI) / 360) * 2) / (window.innerHeight || 1);
+    for (const mesh of Object.values(this.impactMeshes)) {
+      if (!mesh || mesh.count === 0) continue;
+      const pts = mesh.userData.points as THREE.Vector3[];
+      for (let i = 0; i < pts.length; i++) {
+        const r = Math.max(12, cam.position.distanceTo(pts[i]!) * pxScale * 7);
+        this.tmpM.compose(pts[i]!, this.tmpQ, this.tmpS.set(r, 1, r));
+        mesh.setMatrixAt(i, this.tmpM);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    }
   }
 
   /** Schusslinie vom Schiff in Richtung `bearing`: durchgezogen bis `range`, gestrichelt bis `maxRange`. */
@@ -254,7 +292,7 @@ export class WorldView {
     const want = new Set(allowed.map(holeKey));
     for (const [k, m] of e.decals) {
       if (!want.has(k)) {
-        m.removeFromParent();
+        detachDecal(m);
         e.decals.delete(k);
       }
     }
@@ -314,6 +352,7 @@ export class WorldView {
     for (const [id, e] of this.entries) {
       if (!seen.has(id)) {
         if (e.ghost) this.engine.scene.remove(e.ghost);
+        disposeDecalBatches(e.view.model.root);
         e.view.dispose();
         this.entries.delete(id);
         this.engine.markers.remove(id);
@@ -524,10 +563,7 @@ export class WorldView {
     // Markierungen bildschirmfest skalieren
     const cam = this.engine.rig.camera;
     const pxScale = (Math.tan((cam.fov * Math.PI) / 360) * 2) / (window.innerHeight || 1);
-    for (const m of this.impactGroup.children) {
-      const r = Math.max(12, cam.position.distanceTo(m.position) * pxScale * 7);
-      m.scale.set(r, 1, r);
-    }
+    this.scaleImpactMarkers();
     if (this.crosshair.visible) {
       const r = Math.max(15, cam.position.distanceTo(this.crosshair.position) * pxScale * 14);
       this.crosshair.scale.set(r, 1, r);
@@ -689,7 +725,9 @@ export class WorldView {
     this.aimLine.dispose();
     this.aimLineFar.dispose();
     for (const m of Object.values(this.impactMats)) m.dispose();
+    for (const m of Object.values(this.impactMeshes)) m?.dispose();
     for (const [id, e] of this.entries) {
+      disposeDecalBatches(e.view.model.root);
       e.view.dispose();
       this.engine.markers.remove(id);
     }

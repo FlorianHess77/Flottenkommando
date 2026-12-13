@@ -84,6 +84,74 @@ export class Engine {
     fogObj.density = l.fogDensity;
   }
 
+  private prewarmed = false;
+
+  /**
+   * Alle Shader-Varianten, die Effekte erst später brauchen (Fontänen, Rauch, Granaten,
+   * Trefferlöcher, Einschlagsmarken …), einmal vorab kompilieren. Sonst ruckelt das erste
+   * Auftreten eines Effekts, weil der Browser den Shader mitten im Spiel übersetzt.
+   */
+  prewarm(): void {
+    if (this.prewarmed) return;
+    this.prewarmed = true;
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const colorGeo = geo.clone();
+    colorGeo.setAttribute('color', new THREE.Float32BufferAttribute(new Array(colorGeo.attributes.position!.count * 3).fill(1), 3));
+    const tex = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+    tex.needsUpdate = true;
+    // Canvas-Texturen (Granatenglühen, Kartensymbole) sind sRGB – eigene Shader-Variante
+    const srgbTex = tex.clone();
+    srgbTex.colorSpace = THREE.SRGBColorSpace;
+    srgbTex.needsUpdate = true;
+    const t = { transparent: true, depthWrite: false };
+    const mats: THREE.Material[] = [
+      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      new THREE.MeshBasicMaterial({ ...t }),
+      new THREE.MeshBasicMaterial({ ...t, side: THREE.DoubleSide }),
+      new THREE.MeshBasicMaterial({ ...t, vertexColors: true, side: THREE.DoubleSide }),
+      new THREE.MeshLambertMaterial({ color: 0xffffff }),
+      new THREE.MeshLambertMaterial({ ...t }),
+      new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
+      new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }),
+    ];
+    const objs: THREE.Object3D[] = mats.map((m) => new THREE.Mesh((m as THREE.MeshBasicMaterial).vertexColors ? colorGeo : geo, m));
+    const inst = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ ...t }), 1);
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]);
+    const dashed = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({ ...t, dashSize: 1, gapSize: 1 }));
+    dashed.computeLineDistances();
+    objs.push(inst,
+      new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0xffffff })),
+      new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ ...t })),
+      new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ color: 0xffffff })),
+      dashed,
+      new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, ...t, blending: THREE.AdditiveBlending })),
+      new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, ...t, depthTest: false })),
+      new THREE.Sprite(new THREE.SpriteMaterial({ map: srgbTex, ...t, blending: THREE.AdditiveBlending })),
+      new THREE.Sprite(new THREE.SpriteMaterial({ map: srgbTex, ...t, depthTest: false })));
+    const group = new THREE.Group();
+    group.add(...objs);
+    this.scene.add(group);
+    // Winzig klein direkt vor der Kamera: einmal wirklich zeichnen, damit der Browser das
+    // Linken abschließt (compile() allein stößt es nur an). Das Bild wird sofort überschrieben.
+    group.scale.setScalar(1e-4);
+    group.traverse((o) => { o.frustumCulled = false; });
+    const cam = this.rig.camera;
+    cam.updateMatrixWorld();
+    group.position.copy(cam.position).add(cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(cam.near * 2));
+    try {
+      this.renderer.compile(this.scene, cam);
+      this.renderer.render(this.scene, cam);
+    } finally {
+      // Materialien NICHT freigeben: three.js verwirft ein Shaderprogramm, sobald es kein
+      // Material mehr nutzt. Die paar Hilfsobjekte bleiben deshalb bestehen.
+      this.scene.remove(group);
+      this.prewarmKeep = group;
+    }
+  }
+
+  /** Hält die Hilfsobjekte des Vorkompilierens am Leben (siehe prewarm). */
+  prewarmKeep: THREE.Object3D | null = null;
+
   heightAt(x: number, z: number): number {
     return waveHeight(this.waves, x, z, this.time);
   }

@@ -89,6 +89,7 @@ export class GameScreen implements Screen {
     engine.rig.onDoubleTap = (x, y) => this.handleDoubleTap(x, y);
     engine.rig.onManualPan = null;
     this.applyWeather();
+    engine.prewarm();
     if (state.phase === 'gameOver') this.showGameOver();
     else this.showHandover();
   }

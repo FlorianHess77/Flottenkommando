@@ -63,7 +63,7 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    eines Gegners richtet die Seite auf ihn aus. **FEUER!** schießt eine Salve; die Kamera folgt den
    Granaten (überspringbar). Jede Gruppe hat pro Zug eine begrenzte Zahl Salven. Die eigenen
    Einschläge bleiben als Markierungen stehen (orange = Treffer, weiß = Fehlschuss), so dass man sich
-   wie bei echtem Einschießen herantasten kann. Sie erscheinen erst, wenn die Granate einschlägt. Dann **Zug beenden ✓**.
+   wie bei echtem Einschießen herantasten kann. Sie erscheinen erst, wenn die Granate einschlägt. Dann **Zug beenden ✓** (oben rechts).
 
    **Torpedos** (Zerstörer, Kreuzer, U-Boote): rechts „Torpedos“ wählen, dann **Richtung**,
    **Fächer** (Winkel zwischen äußerem und innerem Torpedo) und **Anzahl** (− / +) einstellen.
@@ -158,6 +158,11 @@ npm run build      # Typprüfung + Produktions-Build nach dist/
 npm run preview    # Produktions-Build lokal ansehen
 npm run icons      # App-Icons neu erzeugen (scripts/gen-icons.mjs)
 ```
+
+Mit `?debug` in der Adresse (z. B. `http://localhost:4173/?debug`) stellt das Spiel unter
+`window.__fk` Messwerte bereit: die App (Renderer-Statistik über `app.engine.renderer.info`) sowie
+die CPU-Zeit pro Bild (`cpuMs / samples`, `cpuMax`, `reset()`). Die automatischen Browser-Tests
+spielen damit ganze Partien durch und prüfen Bildzeit, Draw Calls und Speicher.
 
 ### Deployment
 
@@ -434,6 +439,22 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 - Qualitätsstufen ändern Pixeldichte (1 / 1,5 / 2), Antialiasing, Feinheit des Meeresgitters und
   die Kräuselwellen.
 - Keine Schatten (zu teuer auf Mittelklasse-Handys).
+- Optimierungen (gemessen in einer automatisch gespielten Partie, Pixel-7-Emulation):
+  - Einschlagsmarkierungen sind ein `InstancedMesh` je Art (Treffer, Fehlschuss, älter): höchstens
+    drei Draw Calls, egal wie viele Einschläge sich ansammeln.
+  - Trefferlöcher und Brandflecken werden je Bauteil (Rumpf, Turm) zu einer Geometrie
+    zusammengefasst. Zusammen mit den Markierungen sinken die Draw Calls im späten Gefecht von
+    rund 210 auf rund 150.
+  - Shader-Vorwärmen beim Start einer Partie: Alle Materialvarianten der Effekte werden einmal
+    kompiliert und gezeichnet. Die erste Salve ruckelt dadurch nicht mehr (Spitze 27 ms → 6 ms).
+  - `cloneState` teilt abgeschlossene Runden des Schlachtverlaufs und die (unveränderlichen)
+    Treffereinträge, statt sie tief zu kopieren. Jede Zieländerung – auch jedes Wischen im
+    Fernglas – erzeugt einen neuen Spielstand; im späten 4-Spieler-Gefecht sinkt das von 4,2 ms
+    auf 0,3 ms.
+  - Die Spiellogik braucht pro Bild 0,2–0,5 ms; Partie → Menü → Testfahrt hinterlässt keine
+    Geometrien oder Objekte (kein Speicherleck).
+- Kleine Handys im Querformat (Höhe ≤ 380 px, z. B. 740 × 360): kompaktere Bedienleisten. In der
+  Feuerphase sitzt „Zug beenden ✓“ oben rechts, damit das Waffenpanel nie den FEUER-Knopf verdeckt.
 - Kartenmodus: Das Meer wird zur Seekarte mit 1-km-Gitter und Rand, Schiffe erscheinen als
   bildschirmfeste Pfeile. Die Pfeile erscheinen auch, wenn man weit herauszoomt.
 

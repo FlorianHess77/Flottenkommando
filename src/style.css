@@ -464,6 +464,12 @@ input.text {
   align-items: flex-end;
   gap: 6px;
 }
+.hud-rightcol.fire {
+  /* Feuerphase: nie in den FEUER-Knopf unten rechts hineinragen */
+  max-height: calc(100% - var(--safe-t) - var(--safe-b) - 56px - 72px - var(--edge-guard));
+  overflow-y: auto;
+  scrollbar-width: none;
+}
 .hud-action {
   position: absolute;
   bottom: calc(var(--safe-b) + var(--pad) + var(--edge-guard));
@@ -822,4 +828,36 @@ body:not([data-screen='menu']) .platform-buttons {
   top: calc(var(--safe-t) + 72px);
   color: rgba(255, 255, 255, 0.55);
   font-size: 11px;
+}
+
+/* ---- Kleine Handys im Querformat (z. B. 740 × 360) ---- */
+@media (max-height: 380px) {
+  .hud-bar .btn.small {
+    min-height: 36px;
+    min-width: 36px;
+    padding: 0 7px;
+  }
+  .hud-bar .rudder-panel {
+    gap: 4px;
+  }
+  .hud-bar .rudder-value {
+    min-width: 0;
+  }
+  .info table {
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .info td {
+    padding: 0 6px 0 0;
+  }
+  .info .sub {
+    font-size: 12px;
+  }
+  .ship-switch .btn.small {
+    min-height: 32px;
+    min-width: 32px;
+  }
+  .hud-rightcol .btn.small {
+    min-height: 34px;
+  }
 }

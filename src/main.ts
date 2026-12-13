@@ -15,6 +15,12 @@ let raf = 0;
 let frames = 0;
 let fpsTime = 0;
 
+/** Messwerte für Tests (nur mit `?debug` in der Adresse). */
+const debug = new URLSearchParams(location.search).has('debug')
+  ? { app, cpuMs: 0, cpuMax: 0, samples: 0, reset(): void { this.cpuMs = 0; this.cpuMax = 0; this.samples = 0; } }
+  : null;
+if (debug) (window as unknown as { __fk: typeof debug }).__fk = debug;
+
 const fpsEl = el('div', { class: 'fps fps-top' });
 document.body.append(fpsEl);
 const installBtn = button('App installieren', () => void promptInstall(), 'small primary');
@@ -42,8 +48,15 @@ function frame(now: number): void {
   if (!running) return;
   const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
   last = now;
+  const t0 = debug ? performance.now() : 0;
   app.update(dt);
   app.engine.render(dt);
+  if (debug) {
+    const ms = performance.now() - t0;
+    debug.cpuMs += ms;
+    debug.cpuMax = Math.max(debug.cpuMax, ms);
+    debug.samples++;
+  }
   frames++;
   fpsTime += dt;
   if (fpsTime >= 1) {

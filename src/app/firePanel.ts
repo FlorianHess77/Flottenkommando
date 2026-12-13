@@ -84,6 +84,7 @@ export class FirePanel {
   private scope: Binoculars | null = null;
 
   constructor(private readonly d: FirePanelDeps) {
+    d.right.classList.add('fire');
     this.ensureGroup();
     this.render();
   }
@@ -162,9 +163,11 @@ export class FirePanel {
     this.d.left.replaceChildren(ship && !this.scope ? this.d.infoPanel(ship) : el('div'));
     this.d.tools.replaceChildren(ship ? button(this.scope ? 'Fernglas ✕' : '🔭 Fernglas', () => this.toggleScope(), `small ${this.scope ? 'active' : ''}`) : '');
     if (this.salvo) return;
+    this.d.tools.append(button('Zug beenden ✓', () => this.d.endTurn(), 'small'));
     this.d.action.replaceChildren(el('div', { class: 'col', style: 'align-items:flex-end' },
-      button('Zug beenden ✓', () => this.d.endTurn(), 'small'),
       button(this.special === 'depthCharge' ? 'WERFEN!' : this.special === 'torpedo' ? 'LOS!' : this.special === 'air' ? this.airButtonLabel() : 'FEUER!', () => this.fire(), 'danger big-action')));
+    if (this.special !== 'torpedo') this.d.world.setTorpedoFan(null, [], 0, 0);
+    if (this.special !== 'depthCharge') this.d.world.setDepthChargePattern(null, 0);
     if (ship && this.special) {
       if (this.special !== 'air') {
         this.d.world.setAimLine(null, 0, 0, 0);
@@ -193,8 +196,8 @@ export class FirePanel {
         button('AP', () => this.changeAim({ ammo: 'AP' }), `small ${aim.ammo === 'AP' ? 'active' : ''}`),
         button('HE', () => this.changeAim({ ammo: 'HE' }), `small ${aim.ammo === 'HE' ? 'active' : ''}`),
         el('span', { class: 'label', style: 'font-size:10px', text: aim.ammo === 'AP' ? 'Panzer-\nsprenggr.' : 'Spreng-\ngranate' })),
-      el('div', { class: 'sub', style: 'font-size:12px;color:var(--muted)', text: `${bearing}/${st.mounts.length} Lafetten schwenkbar` }),
-      el('div', { class: 'sub', style: 'font-size:12px;color:var(--muted)' }, windArrow(w.windFrom), ` Wind ${w.windSpeed.toFixed(0)} m/s · See ${w.seaState}`)));
+      el('div', { class: 'sub', style: 'font-size:12px;color:var(--muted)' },
+        `${bearing}/${st.mounts.length} Lafetten · `, windArrow(w.windFrom), ` ${w.windSpeed.toFixed(0)} m/s · See ${w.seaState}`)));
 
     const assist = this.d.settings().aimAssist;
     this.d.bottom.replaceChildren(el('div', { class: 'panel rudder-panel', style: 'gap:4px;flex-wrap:wrap;justify-content:center' },
@@ -720,6 +723,7 @@ export class FirePanel {
     this.d.world.setCrosshair(null);
     this.d.left.replaceChildren();
     this.d.tools.replaceChildren();
+    this.d.right.classList.remove('fire');
     this.d.right.replaceChildren();
     this.d.action.replaceChildren();
     this.d.bottom.replaceChildren();

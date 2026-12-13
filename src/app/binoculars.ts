@@ -120,7 +120,7 @@ export class Binoculars {
   /** Vignette und Strichplatte neu zeichnen, wenn sich Größe oder Zoom ändern. */
   private layout(zoom: number): void {
     const w = window.innerWidth, h = window.innerHeight;
-    const key = `${w}|${h}|${zoom.toFixed(2)}`;
+    const key = `${w}|${h}|${zoom.toFixed(1)}`;
     if (key === this.layoutKey) return;
     const sizeChanged = !this.layoutKey.startsWith(`${w}|${h}|`);
     this.layoutKey = key;
