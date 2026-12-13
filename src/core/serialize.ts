@@ -72,6 +72,19 @@ export function deserializeGame(json: string): GameState {
     data.history ??= [];
     data.version = 7;
   }
+  if (data.version === 7) {
+    // Trefferprotokoll: vorhandene Trefferspuren übernehmen (Runde unbekannt = 0)
+    for (const ship of (Array.isArray(data.ships) ? data.ships : []) as Record<string, unknown>[]) {
+      const d = ship.damage as Record<string, unknown> | undefined;
+      if (!isObj(d) || Array.isArray(d.hitLog)) continue;
+      const holes = Array.isArray(d.holes) ? d.holes as Record<string, unknown>[] : [];
+      d.hitLog = holes.map((h) => ({
+        round: 0, kind: 'shell', x: h.x, y: h.y, z: h.z, face: h.face, outcome: h.pen ? 'penetration' : 'noPenetration',
+        zone: null, caliber: 0, by: null, damage: 0,
+      }));
+    }
+    data.version = 8;
+  }
   if (data.version !== STATE_VERSION) throw new SaveFormatError(`Spielstand-Version ${String(data.version)} wird nicht unterstützt.`);
   if (!num(data.round) || !num(data.current) || !isObj(data.rng) || !num((data.rng as Record<string, unknown>).s)) {
     throw new SaveFormatError('Spielstand unvollständig (Runde/Zufallsgenerator).');
@@ -110,6 +123,7 @@ export function deserializeGame(json: string): GameState {
     const d = s.damage;
     // Trefferspuren kamen nachträglich hinzu: fehlende Liste ergänzen
     if (isObj(d) && !Array.isArray(d.holes)) d.holes = [];
+    if (isObj(d) && !Array.isArray(d.hitLog)) d.hitLog = [];
     if (!isObj(d) || !Array.isArray(d.fires) || !Array.isArray(d.leaks) || !isObj(d.water) || !num(d.engine)
       || !COMPARTMENTS.every((c) => num((d.water as Record<string, unknown>)[c]))
       || !['balanced', 'fires', 'flooding', 'repair'].includes(String(d.focus))) {

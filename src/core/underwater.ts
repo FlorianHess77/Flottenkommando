@@ -6,7 +6,7 @@
 import { SHIP_CLASSES, type DepthChargeSpec, type TorpedoSpec } from './config/ships';
 import { pointSegDist, shipCapsule } from './collision';
 import {
-  addLeak, applyStructureDamage, compartmentAt, detonateMagazine, nearMagazine, recordHole, startFire,
+  addLeak, applyStructureDamage, compartmentAt, detonateMagazine, logHit, nearMagazine, recordHole, startFire,
   type DamageEffect,
 } from './damage';
 import { RuleError } from './errors';
@@ -192,7 +192,7 @@ export function torpedoTouches(t: { x: number; y: number }, ship: ShipState): bo
 }
 
 /** Torpedotreffer: schwerer Unterwasserschaden mit Wassereinbruch. */
-export function applyTorpedoHit(state: GameState, ship: ShipState, t: TorpedoState): DamageEffect[] {
+export function applyTorpedoHit(state: GameState, ship: ShipState, t: TorpedoState, kind: 'torpedo' | 'airTorpedo' = 'torpedo'): DamageEffect[] {
   const spec = SHIP_CLASSES[ship.classId];
   const rng = state.rng;
   const fx: DamageEffect[] = ['leak'];
@@ -206,6 +206,10 @@ export function applyTorpedoHit(state: GameState, ship: ShipState, t: TorpedoSta
   if (by !== null) ship.damage.lastHitBy = by;
   addLeak(ship, compartmentAt(xf, side), dmg * 0.45);
   recordHole(ship, { x: u, y: side * spec.beam / 2, z: 0.4 }, 'side', 'penetration', 600);
+  logHit(state, ship, {
+    kind, x: u, y: side * spec.beam / 2, z: -spec.draft * 0.4, face: 'side', outcome: null,
+    zone: xf > 0.3 ? 'bow' : xf < -0.32 ? 'stern' : Math.abs(xf) < 0.16 ? 'engine' : 'midship', caliber: 0, by, damage: dmg,
+  });
   if (Math.abs(xf) < 0.16 && chance(rng, 0.35)) {
     ship.damage.engine = Math.min(0.8, ship.damage.engine + 0.25);
     fx.push('engine');
@@ -345,6 +349,10 @@ export function dropDepthCharges(state: GameState, shipId: string, depth: number
       const ss = Math.sin(sub.motion.heading), cc = Math.cos(sub.motion.heading);
       const u = dx * ss + dy * cc, v = dx * cc - dy * ss;
       addLeak(sub, compartmentAt(clamp(u / subSpec.length, -0.5, 0.5), v), dmg * 0.35);
+      logHit(next, sub, {
+        kind: 'depthCharge', x: clamp(u, -subSpec.length / 2, subSpec.length / 2), y: clamp(v, -subSpec.beam / 2, subSpec.beam / 2), z: -subSpec.draft / 2,
+        face: 'side', outcome: null, zone: null, caliber: 0, by, damage: dmg,
+      });
       const was = sub.sunk;
       applyStructureDamage(next, sub, dmg, by);
       if (!was && sub.sunk) sunk.push(sub.id);

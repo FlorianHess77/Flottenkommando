@@ -270,7 +270,7 @@ describe('Integration und Speicherstand', () => {
     delete raw.weather.time; delete raw.weather.fog; delete raw.weather.rain;
     for (const s of raw.ships) { delete s.smokeLeft; delete s.firedRound; }
     const back = deserializeGame(JSON.stringify(raw));
-    expect(back.version).toBe(7);
+    expect(back.version).toBe(8);
     expect(back.weather.time).toBe('day');
     expect(back.squadrons.length).toBe(SHIP_CLASSES.carrier.squadrons!.length);
     expect(back.ships.find((s) => s.classId === 'destroyer')!.smokeLeft).toBe(180);

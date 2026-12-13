@@ -448,6 +448,8 @@ export class WorldView {
         continue;
       }
       v.wake.mesh.visible = true;
+      // Wieder sichtbar (war außer Sicht): Modell einblenden, sofern es nicht schon versunken ist
+      if (e.sinking === null) v.model.root.visible = true;
       if (isSubmarine(e.ship)) this.updateSubmarine(e, dt, state, viewer);
       if (e.sinking !== null) {
         e.sinking += dt;

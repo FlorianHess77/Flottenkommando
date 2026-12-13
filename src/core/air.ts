@@ -4,7 +4,7 @@
  * Landung. Flak und Jäger schießen dabei Flugzeuge ab. Reine, deterministische Logik.
  */
 import { SHIP_CLASSES } from './config/ships';
-import { applyHit, recordHole, type DamageEffect } from './damage';
+import { applyHit, logHit, recordHole, type DamageEffect } from './damage';
 import { RuleError } from './errors';
 import { chance, nextFloat } from './rng';
 import {
@@ -185,7 +185,7 @@ function attack(state: GameState, q: SquadronState, target: ShipState): AttackRe
         id: `${q.id}-t${i}`, owner: q.owner, shooter: q.carrier, heading: 0, speed: 0, run: 1000, range: 1000, damage: AERIAL_TORPEDO_DAMAGE,
         x: target.motion.x + u * s + v * c, y: target.motion.y + u * c - v * s,
       };
-      res.effects.push(...applyTorpedoHit(state, target, fake));
+      res.effects.push(...applyTorpedoHit(state, target, fake, 'airTorpedo'));
     } else {
       const p = clamp(0.32 * sizeOf(target) * evasion(target, 0.25), 0.06, 0.5);
       if (!chance(rng, p)) continue;
@@ -199,9 +199,11 @@ function attack(state: GameState, q: SquadronState, target: ShipState): AttackRe
       const m = spec.mounts.findIndex((mm, k) => mm.group === 'main' && !target.destroyedMounts.includes(k) && Math.abs(mm.x - xf) < 0.05);
       if (m >= 0 && chance(rng, 0.5)) { zone = 'turret'; mountIndex = m; }
       recordHole(target, local, 'top', pen ? 'penetration' : 'heHit', 450);
+      const bombDamage = BOMB_DAMAGE * (pen ? 1 : 0.55) * (0.85 + nextFloat(rng) * 0.3);
       res.effects.push(...applyHit(state, target, {
-        zone, mountIndex, outcome: pen ? 'penetration' : 'heHit', damage: BOMB_DAMAGE * (pen ? 1 : 0.55) * (0.85 + nextFloat(rng) * 0.3), local,
+        zone, mountIndex, outcome: pen ? 'penetration' : 'heHit', damage: bombDamage, local,
       }, q.owner, pen ? 'AP' : 'HE', 450));
+      logHit(state, target, { kind: 'bomb', ...local, face: 'top', outcome: pen ? 'penetration' : 'heHit', zone, caliber: 0, by: q.owner, damage: bombDamage });
     }
   }
   return res;

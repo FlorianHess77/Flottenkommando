@@ -755,3 +755,15 @@ body:not([data-screen='menu']) .platform-buttons {
   font-size: 14px;
 }
 .btn.highlight { border-color: var(--accent); color: var(--accent); }
+.dmg-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 13px; margin-top: 4px; }
+.dmg-legend-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.dmg-legend-item svg { display: block; }
+.dmg-latest { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid #ffd34d; display: inline-block; }
+.dmg-hits { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; }
+.dmg-hits summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.dmg-hits-scroll { max-height: 220px; overflow-y: auto; touch-action: pan-y; }
+.dmg-hits table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dmg-hits th { text-align: left; color: var(--muted, #8aa0b4); font-weight: 600; position: sticky; top: 0; background: var(--panel-solid); }
+.dmg-hits td, .dmg-hits th { padding: 3px 6px; border-bottom: 1px solid rgba(255,255,255,0.06); white-space: nowrap; }
+.dmg-hits td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.dmg-hits td svg { display: block; }

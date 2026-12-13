@@ -6,7 +6,7 @@ import {
 import { currentPlayer, playerById, shipsOf, type DamageControlFocus, type GameState, type LogEntry, type ShipState } from '../core/state';
 import { RuleError, endTurn, executeMovement, setOrders } from '../core/turn';
 import { CAPSIZE_LIST_DEG, FOCUS_LABEL, SINK_CAUSE_LABEL, floodFraction, listDegrees, motionLimits, setDamageControlFocus } from '../core/damage';
-import { listGauge, sideView, statusColor, topView } from '../ui/damageDiagram';
+import { HIT_CLASS_LABEL, hitClass, hitSymbol, hitText, listGauge, sideView, statusColor, topView, type HitClass } from '../ui/damageDiagram';
 import { DEG, headingToDegrees, msToKnots, wrapAngle } from '../core/units';
 import type { Engine } from '../render/engine';
 import { WorldView } from '../render/world';
@@ -540,7 +540,7 @@ export class GameScreen implements Screen {
         el('div', {}, el('h2', { text: ship.name }), el('span', { class: 'sub', text: `${spec.name} · Schadensbericht` })),
         button('✕', close, 'small')),
       el('div', { class: 'dmg-layout' },
-        el('div', { class: 'dmg-left' }, sideView(ship), topView(ship)),
+        el('div', { class: 'dmg-left' }, sideView(ship), topView(ship), this.hitLegend(ship)),
         el('div', { class: 'dmg-right' },
           el('div', { class: 'dmg-gauge-wrap' }, listGauge(ship),
             el('span', { class: 'sub', text: `Schlagseite · kentert ab ${CAPSIZE_LIST_DEG}°` })),
@@ -549,9 +549,53 @@ export class GameScreen implements Screen {
         el('span', { class: 'label', text: 'Schadenskontrolle' }),
         ...(['balanced', 'fires', 'flooding', 'repair'] as const).map((fc) =>
           button(FOCUS_LABEL[fc], () => setFocus(fc), `small ${d.focus === fc ? 'active' : ''}`)),
-        el('span', { class: 'dmg-hint', text: FOCUS_HINT[d.focus] }))));
+        el('span', { class: 'dmg-hint', text: FOCUS_HINT[d.focus] })),
+      this.hitList(ship)));
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
     this.root.append(overlay);
+  }
+
+  /** Legende mit Anzahl je Trefferart (nur vorkommende Arten). */
+  private hitLegend(ship: ShipState): HTMLElement {
+    const counts = new Map<HitClass, number>();
+    for (const h of ship.damage.hitLog) counts.set(hitClass(h), (counts.get(hitClass(h)) ?? 0) + 1);
+    const total = ship.damage.hitLog.length;
+    const items = [...counts.entries()].map(([c, n]) => {
+      const icon = document.createElement('span');
+      icon.innerHTML = `<svg viewBox="0 0 16 16" width="16" height="16">${hitSymbol(c, 8, 8, 4.5)}</svg>`;
+      return el('span', { class: 'dmg-legend-item' }, icon, `${n}× ${HIT_CLASS_LABEL[c]}`);
+    });
+    return el('div', { class: 'dmg-legend' },
+      el('b', { text: total === 0 ? 'Keine Treffer' : `${total} Treffer` }),
+      ...items,
+      total > 0 ? el('span', { class: 'dmg-legend-item sub' }, el('span', { class: 'dmg-latest' }), 'letzte Runde') : null);
+  }
+
+  /** Vollständige Trefferliste, neueste zuerst. */
+  private hitList(ship: ShipState): HTMLElement | null {
+    const log = ship.damage.hitLog;
+    if (log.length === 0) return null;
+    const L = SHIP_CLASSES[ship.classId].length;
+    const rows = [...log].reverse().map((h) => {
+      const t = hitText(h, L);
+      const by = h.by !== null ? this.state.players.find((p) => p.id === h.by) : null;
+      const icon = document.createElement('span');
+      icon.innerHTML = `<svg viewBox="0 0 16 16" width="14" height="14">${hitSymbol(hitClass(h), 8, 8, 4.2)}</svg>`;
+      return el('tr', {},
+        el('td', { text: h.round > 0 ? String(h.round) : '–' }),
+        el('td', {}, icon),
+        el('td', { text: t.weapon }),
+        el('td', { text: t.where }),
+        el('td', { text: t.effect }),
+        el('td', { class: 'num', text: h.damage > 0 ? String(h.damage) : '' }),
+        el('td', {}, by ? el('span', { class: 'dot', style: `background:${colorCss(by.color)}` }) : null));
+    });
+    return el('details', { class: 'dmg-hits' },
+      el('summary', { text: `Alle Treffer (${log.length})` }),
+      el('div', { class: 'dmg-hits-scroll' },
+        el('table', { class: 'info' },
+          el('tr', {}, ...['Rd.', '', 'Waffe', 'Ort', 'Wirkung', 'Schaden', 'von'].map((x) => el('th', { text: x }))),
+          ...rows)));
   }
 
   private changeOrders(orders: MotionOrders, rerender = true): void {

@@ -18,7 +18,7 @@ import { SMOKE_RADIUS, advanceSmoke, updateContacts } from './visibility';
 import { evolveWeather } from './weather';
 import { recordPaths, recordRoundEvents } from './history';
 import { advanceTorpedoes, checkTorpedoContacts, stepDepth, type TorpedoHitEvent } from './underwater';
-import { applyCollisionLeak, applyStructureDamage, motionLimits, resolveDamage, sinkShip } from './damage';
+import { applyCollisionLeak, applyStructureDamage, logHit, motionLimits, resolveDamage, sinkShip } from './damage';
 
 export { RuleError };
 export { applyStructureDamage, sinkShip };
@@ -117,6 +117,14 @@ export function executeMovement(state: GameState): MoveResult {
         applyCollisionLeak(sb, ma.x, ma.y, dB);
         applyStructureDamage(next, sa, dA, null, 'collision');
         applyStructureDamage(next, sb, dB, null, 'collision');
+        for (const [s1, m1, m2, dmg] of [[sa, ma, mb, dA], [sb, mb, ma, dB]] as const) {
+          const sp1 = SHIP_CLASSES[s1.classId];
+          const dx = m2.x - m1.x, dy = m2.y - m1.y;
+          const sn = Math.sin(m1.heading), cs = Math.cos(m1.heading);
+          const u = Math.max(-sp1.length / 2, Math.min(sp1.length / 2, dx * sn + dy * cs));
+          const v = dx * cs - dy * sn;
+          logHit(next, s1, { kind: 'collision', x: u, y: Math.sign(v || 1) * sp1.beam / 2, z: 1, face: 'side', outcome: null, zone: null, caliber: 0, by: null, damage: dmg });
+        }
         collisions.push({ t, a: sa.id, b: sb.id, x: (ma.x + mb.x) / 2, y: (ma.y + mb.y) / 2, damageA: dA, damageB: dB });
         addLog(next, `Kollision: ${sa.name} und ${sb.name}!`, player.id);
       }

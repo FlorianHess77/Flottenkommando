@@ -13,7 +13,7 @@ import { RuleError } from './errors';
 import type { MotionLimits } from './kinematics';
 import { chance, nextFloat } from './rng';
 import {
-  COMPARTMENTS, addLog, type Compartment, type DamageControlFocus, type GameState, type HoleMark, type PlayerId,
+  COMPARTMENTS, addLog, type Compartment, type DamageControlFocus, type GameState, type HitRecord, type HoleMark, type PlayerId,
   type ShipState, type SinkCause,
 } from './state';
 import { clamp } from './units';
@@ -275,6 +275,16 @@ export function recordHole(ship: ShipState, local: Vec3, face: HoleMark['face'],
   const round = (v: number): number => Math.round(v * 100) / 100;
   ship.damage.holes.push({ x: round(local.x), y: round(local.y), z: round(local.z), r: round(r), face, pen });
   if (ship.damage.holes.length > MAX_HOLES) ship.damage.holes.splice(0, ship.damage.holes.length - MAX_HOLES);
+}
+
+/** Höchstzahl gespeicherter Treffer je Schiff (praktisch nie erreicht) */
+export const MAX_HIT_LOG = 400;
+
+/** Treffer ins Protokoll des Schiffs eintragen (gerundet). */
+export function logHit(state: GameState, ship: ShipState, rec: Omit<HitRecord, 'round'>): void {
+  const r1 = (v: number): number => Math.round(v * 10) / 10 + 0;
+  ship.damage.hitLog.push({ ...rec, round: state.round, x: r1(rec.x), y: r1(rec.y), z: r1(rec.z), damage: Math.round(rec.damage) });
+  if (ship.damage.hitLog.length > MAX_HIT_LOG) ship.damage.hitLog.splice(0, ship.damage.hitLog.length - MAX_HIT_LOG);
 }
 
 /** Nahtreffer schwerer Granaten können Lecks schlagen. */

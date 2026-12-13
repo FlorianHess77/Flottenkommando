@@ -5,7 +5,8 @@
  */
 import { SHIP_CLASSES, type GunSpec } from '../core/config/ships';
 import { floodFraction, listDegrees, trimDegrees, CAPSIZE_LIST_DEG } from '../core/damage';
-import type { ShipState } from '../core/state';
+import type { HitRecord, ShipState } from '../core/state';
+import { OUTCOME_LABEL, ZONE_LABEL } from '../core/armor';
 
 const W = 520;
 const PAD = 12;
@@ -22,6 +23,47 @@ function svg(viewW: number, viewH: number, body: string, cls: string): SVGSVGEle
 function statusColor(level: number): string {
   // 0 = gut … 1 = schlecht
   return level <= 0.01 ? '#5fd08a' : level < 0.45 ? '#f0b440' : '#ff5a4a';
+}
+
+const PEN = new Set(['penetration', 'heHit']);
+
+/** Art eines Treffers für Symbol und Legende. */
+export type HitClass = 'pen' | 'through' | 'stopped' | 'torpedo' | 'bomb' | 'depthCharge' | 'collision';
+
+export function hitClass(h: HitRecord): HitClass {
+  if (h.kind === 'torpedo' || h.kind === 'airTorpedo') return 'torpedo';
+  if (h.kind === 'depthCharge') return 'depthCharge';
+  if (h.kind === 'collision') return 'collision';
+  if (h.kind === 'bomb') return h.outcome === 'penetration' ? 'pen' : 'bomb';
+  if (h.outcome && PEN.has(h.outcome)) return 'pen';
+  if (h.outcome === 'overpenetration') return 'through';
+  return 'stopped';
+}
+
+export const HIT_CLASS_LABEL: Record<HitClass, string> = {
+  pen: 'Durchschlag', through: 'Durchschuss', stopped: 'abgewehrt', torpedo: 'Torpedo',
+  bomb: 'Bombe', depthCharge: 'Wasserbombe', collision: 'Kollision',
+};
+
+/** SVG-Symbol eines Treffers; `latest` = in der letzten Runde (hervorgehoben). */
+export function hitSymbol(c: HitClass, x: number, y: number, s: number, latest = false): string {
+  const glow = latest ? `<circle cx="${f(x)}" cy="${f(y)}" r="${f(s * 1.9)}" fill="none" stroke="#ffd34d" stroke-width="1.5" opacity="0.9"/>` : '';
+  switch (c) {
+    case 'pen':
+      return glow + `<circle cx="${f(x)}" cy="${f(y)}" r="${f(s)}" fill="#0a0a0a" stroke="#ff5a4a" stroke-width="1.6"/>`;
+    case 'through':
+      return glow + `<circle cx="${f(x)}" cy="${f(y)}" r="${f(s * 0.85)}" fill="none" stroke="#ff9a6a" stroke-width="1.6"/>`;
+    case 'stopped':
+      return glow + `<circle cx="${f(x)}" cy="${f(y)}" r="${f(s * 0.75)}" fill="#c9d3dc" stroke="#2b3238" stroke-width="1"/>`;
+    case 'torpedo':
+      return glow + `<path d="M${f(x)},${f(y - s * 1.6)} L${f(x + s * 0.5)},${f(y - s * 0.5)} L${f(x + s * 1.6)},${f(y)} L${f(x + s * 0.5)},${f(y + s * 0.5)} L${f(x)},${f(y + s * 1.6)} L${f(x - s * 0.5)},${f(y + s * 0.5)} L${f(x - s * 1.6)},${f(y)} L${f(x - s * 0.5)},${f(y - s * 0.5)} Z" fill="#ff5a4a" stroke="#fff" stroke-width="1"/>`;
+    case 'bomb':
+      return glow + `<path d="M${f(x)},${f(y - s * 1.1)} L${f(x + s * 1.1)},${f(y)} L${f(x)},${f(y + s * 1.1)} L${f(x - s * 1.1)},${f(y)} Z" fill="#f0b440" stroke="#2b2622" stroke-width="1"/>`;
+    case 'depthCharge':
+      return glow + `<circle cx="${f(x)}" cy="${f(y)}" r="${f(s * 1.2)}" fill="none" stroke="#7fd4ff" stroke-width="2" stroke-dasharray="2 2"/>`;
+    case 'collision':
+      return glow + `<path d="M${f(x)},${f(y - s * 1.2)} L${f(x + s * 1.1)},${f(y + s * 0.8)} L${f(x - s * 1.1)},${f(y + s * 0.8)} Z" fill="#ffd34d" stroke="#2b2622" stroke-width="1"/>`;
+  }
 }
 
 /** Seitenriss (Bug rechts). */
@@ -92,8 +134,13 @@ export function sideView(ship: ShipState): SVGSVGElement {
       + (dead ? `<text x="${f(x)}" y="${f(y - h / 2 + 5)}" font-size="14" font-weight="800" text-anchor="middle" fill="#fff">✕</text>` : '') + '</g>';
   }).join('');
 
-  const holes = d.holes.filter((h) => h.face !== 'top').map((h) =>
-    `<circle cx="${f(X(h.x))}" cy="${f(Y(h.z))}" r="${f(Math.max(2.5, h.r * sy * 0.8))}" fill="${h.pen ? '#050505' : '#2b2622'}" opacity="${h.pen ? 0.95 : 0.7}"/>`).join('');
+  // Alle Treffer: Seitentreffer an ihrer Höhe, Decktreffer auf Deckshöhe
+  const lastRound = Math.max(0, ...d.hitLog.map((h) => h.round));
+  const holes = d.hitLog.map((h) => {
+    const z = h.face === 'top' ? Math.min(h.z, fb + 1) : Math.max(-dr * 0.9, Math.min(fb, h.z));
+    const s = Math.max(3, Math.min(6, 2.5 + h.caliber / 120));
+    return hitSymbol(hitClass(h), X(Math.max(-L / 2, Math.min(L / 2, h.x))), Y(z), s, h.round === lastRound && lastRound > 0);
+  }).join('');
   const fires = d.fires.map((fi) =>
     `<text x="${f(X(fi.x * L))}" y="${f(Y(fb + 1))}" font-size="${12 + fi.intensity * 6}" text-anchor="middle">🔥</text>`).join('');
 
@@ -104,8 +151,8 @@ export function sideView(ship: ShipState): SVGSVGElement {
     + `<g transform="translate(0 ${f(sink)}) rotate(${f(trim)} ${f(X(0))} ${f(yw)})">`
     + sup + turrets
     + `<polygon points="${hull}" fill="#4a5560" stroke="#b8c7d4" stroke-width="1.5"/>`
-    + `<g clip-path="url(#hc-${ship.id})">${water}${mags}${engine}${bulkheads}${holes}</g>`
-    + rudder + fires + '</g>'
+    + `<g clip-path="url(#hc-${ship.id})">${water}${mags}${engine}${bulkheads}</g>`
+    + rudder + holes + fires + '</g>'
     + `<line x1="0" y1="${f(yw)}" x2="${W}" y2="${f(yw)}" stroke="#7fc4ff" stroke-width="1.5" stroke-dasharray="6 4" opacity="0.8"/>`;
   return svg(W, H, body, 'dmg-side');
 }
@@ -147,14 +194,16 @@ export function topView(ship: ShipState): SVGSVGElement {
       + `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${dead ? '#a8342a' : '#7d8c99'}" stroke="#20262c"/>`
       + (dead ? `<text x="${f(x)}" y="${f(y + 4.5)}" font-size="12" font-weight="800" text-anchor="middle" fill="#fff">✕</text>` : '');
   }).join('');
-  const holes = d.holes.map((h) => {
-    const y = h.face === 'side' ? Math.sign(h.y) * B * 0.47 : h.y;
-    return `<circle cx="${f(X(h.x))}" cy="${f(Y(Math.max(-B / 2, Math.min(B / 2, y))))}" r="${f(Math.max(2.2, h.r * 1.2))}" fill="${h.pen ? '#050505' : '#2b2622'}" opacity="${h.pen ? 0.95 : 0.7}"/>`;
+  const lastRound = Math.max(0, ...d.hitLog.map((h) => h.round));
+  const holes = d.hitLog.map((h) => {
+    const y = h.face === 'side' ? Math.sign(h.y || 1) * B * 0.42 : h.y;
+    const s = Math.max(2.6, Math.min(5, 2.2 + h.caliber / 140));
+    return hitSymbol(hitClass(h), X(Math.max(-L / 2, Math.min(L / 2, h.x))), Y(Math.max(-B / 2, Math.min(B / 2, y))), s, h.round === lastRound && lastRound > 0);
   }).join('');
   const fires = d.fires.map((fi) => `<text x="${f(X(fi.x * L))}" y="${f(cy + 7)}" font-size="${12 + fi.intensity * 5}" text-anchor="middle">🔥</text>`).join('');
   const body = `<defs><clipPath id="tc-${ship.id}"><polygon points="${outline}"/></clipPath></defs>`
     + `<polygon points="${outline}" fill="#4a5560" stroke="#b8c7d4" stroke-width="1.5"/>`
-    + `<g clip-path="url(#tc-${ship.id})">${water}${grid}${holes}</g>` + turrets + fires
+    + `<g clip-path="url(#tc-${ship.id})">${water}${grid}</g>` + turrets + holes + fires
     + `<text x="${W - 4}" y="12" font-size="11" text-anchor="end" fill="#8aa0b4">Bug ▸</text>`
     + `<text x="${W - 4}" y="${H - 3}" font-size="11" text-anchor="end" fill="#8aa0b4">Stb</text>`;
   return svg(W, H, body, 'dmg-top');
@@ -175,3 +224,17 @@ export function listGauge(ship: ShipState): SVGSVGElement {
 }
 
 export { statusColor };
+
+const KIND_LABEL: Record<HitRecord['kind'], string> = {
+  shell: 'Granate', torpedo: 'Torpedo', airTorpedo: 'Lufttorpedo', bomb: 'Bombe', depthCharge: 'Wasserbombe', collision: 'Kollision',
+};
+
+/** Beschreibung eines Treffers für die Liste. */
+export function hitText(h: HitRecord, length: number): { weapon: string; where: string; effect: string } {
+  const weapon = h.kind === 'shell' ? `${h.caliber} mm ${h.ammo ?? ''}`.trim() : KIND_LABEL[h.kind];
+  const pos = h.x > length * 0.17 ? 'vorn' : h.x < -length * 0.17 ? 'achtern' : 'mittschiffs';
+  const side = h.face === 'top' ? 'Deck' : h.face === 'end' ? (h.x > 0 ? 'von vorn' : 'von achtern') : h.y >= 0 ? 'Stb' : 'Bb';
+  const where = h.zone ? `${ZONE_LABEL[h.zone]} (${side})` : `${pos}, ${side}`;
+  const effect = h.outcome ? OUTCOME_LABEL[h.outcome].replace('!', '') : h.kind === 'collision' ? 'Rammstoß' : 'Leck';
+  return { weapon, where, effect };
+}

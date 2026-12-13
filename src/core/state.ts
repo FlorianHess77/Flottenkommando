@@ -3,13 +3,14 @@
  * Die Darstellung liest diesen Zustand nur; Änderungen erfolgen ausschließlich über die
  * Funktionen in `turn.ts` (und später weiteren Logikmodulen).
  */
-import type { ShipClassId, WeaponGroupId } from './config/ships';
+import type { HitZone, ShipClassId, WeaponGroupId } from './config/ships';
+import type { HitOutcome } from './armor';
 import type { NationId } from './config/nations';
 import type { MotionOrders, MotionState } from './kinematics';
 import type { RngState } from './rng';
 import type { HistoryRound } from './history';
 
-export const STATE_VERSION = 7;
+export const STATE_VERSION = 8;
 
 export type PlayerId = number;
 
@@ -223,6 +224,28 @@ export interface DamageState {
   lastHitBy: PlayerId | null;
   /** Sichtbare Trefferspuren (höchstens MAX_HOLES, älteste fallen weg) */
   holes: HoleMark[];
+  /** Alle Treffer der Partie (für den Schadensbericht) */
+  hitLog: HitRecord[];
+}
+
+export type HitKind = 'shell' | 'torpedo' | 'airTorpedo' | 'bomb' | 'depthCharge' | 'collision';
+
+/** Ein Treffer am Schiff (lokale Koordinaten wie HoleMark). */
+export interface HitRecord {
+  round: number;
+  kind: HitKind;
+  x: number;
+  y: number;
+  z: number;
+  face: 'top' | 'side' | 'end';
+  /** Ergebnis bei Granaten/Bomben, sonst null */
+  outcome: HitOutcome | null;
+  zone: HitZone | null;
+  /** Kaliber (mm) bei Granaten, sonst 0 */
+  caliber: number;
+  ammo?: Ammo;
+  by: PlayerId | null;
+  damage: number;
 }
 
 /** Einschlagsmarkierung eigener Schüsse (zum Einschießen). */
@@ -314,6 +337,7 @@ export function emptyDamage(): DamageState {
     sinkCause: null,
     lastHitBy: null,
     holes: [],
+    hitLog: [],
   };
 }
 

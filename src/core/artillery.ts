@@ -16,7 +16,7 @@ import {
   addLog, cloneState, currentPlayer, windVector, type AimState, type GameState, type GunGroupId,
   type ShipState, type WeaponGroupState,
 } from './state';
-import { applyHit, applyNearMiss, recordHole, listDispersionFactor, type DamageEffect } from './damage';
+import { applyHit, applyNearMiss, logHit, recordHole, listDispersionFactor, type DamageEffect } from './damage';
 import { RuleError, checkGameOver, updateEliminations } from './turn';
 import { DEG, angleDiff, wrapAngle } from './units';
 
@@ -232,6 +232,10 @@ export function fireSalvo(state: GameState, shipId: string, group: GunGroupId): 
         const wasSunk = target.sunk;
         recordHole(target, info.local, info.face, pen.outcome, gun.caliber);
         hit.effects = applyHit(next, target, hit, player.id, aim.ammo, gun.caliber);
+        logHit(next, target, {
+          kind: 'shell', ...info.local, face: info.face, outcome: pen.outcome, zone, caliber: gun.caliber, ammo: aim.ammo,
+          by: player.id, damage,
+        });
         if (!wasSunk && target.sunk) sunk.push(target.id);
       } else {
         // Nahtreffer: Einschlag dicht neben einem Schiff

@@ -245,7 +245,7 @@ describe('Schadenskontrolle als Befehl und Speichern', () => {
     old.version = 3;
     for (const s of old.ships) delete s.damage;
     const back = deserializeGame(JSON.stringify(old));
-    expect(back.version).toBe(7);
+    expect(back.version).toBe(8);
     expect(back.ships[0]!.damage.fires).toEqual([]);
   });
 });

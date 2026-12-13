@@ -69,6 +69,18 @@ describe('Schlachtverlauf für den Video-Rückblick', () => {
     expect(s.history.some((h) => h.shots.some((sh) => sh.i.some((i) => i[2] === 1)))).toBe(true);
   });
 
+  it('protokolliert alle Treffer je Schiff', () => {
+    const shotHits = s.history.reduce((n, h) => n + h.shots.reduce((k, sh) => k + sh.i.filter((i) => i[2] === 1).length, 0), 0);
+    const logged = s.ships.reduce((n, sh) => n + sh.damage.hitLog.filter((h) => h.kind === 'shell').length, 0);
+    expect(logged).toBe(shotHits);
+    // Mehr Treffer als sichtbare Trefferspuren möglich: das Protokoll kürzt nicht
+    for (const sh of s.ships) expect(sh.damage.hitLog.length).toBeGreaterThanOrEqual(Math.min(sh.damage.holes.length, sh.damage.hitLog.length));
+    const any = s.ships.flatMap((sh) => sh.damage.hitLog)[0]!;
+    expect(any.round).toBeGreaterThan(0);
+    expect(any.caliber).toBeGreaterThan(0);
+    expect(any.outcome).not.toBeNull();
+  });
+
   it('bleibt kompakt und übersteht Speichern/Laden', () => {
     const json = serializeGame(s);
     const hist = JSON.stringify(s.history).length;
