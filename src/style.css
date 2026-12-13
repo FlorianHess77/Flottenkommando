@@ -520,3 +520,64 @@ body:not([data-screen='menu']) .platform-buttons {
     font-size: 16px;
   }
 }
+
+/* ---- Schäden ---- */
+.dmg-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.dmg-badge {
+  font-size: 11px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  white-space: nowrap;
+}
+.dmg-badge.bad {
+  background: rgba(255, 90, 70, 0.28);
+}
+.btn.tiny {
+  min-height: 24px;
+  min-width: 28px;
+  padding: 0 4px;
+  font-size: 13px;
+}
+.damage-card {
+  width: min(760px, 94vw);
+  max-width: none;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 12px 16px;
+}
+.damage-cols {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+.damage-cols table {
+  flex: 1;
+}
+.damage-dc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 170px;
+  flex-shrink: 0;
+}
+.damage-dc .sub {
+  font-size: 11px;
+  color: var(--muted);
+  margin: 0;
+}
+.damage-card h2 {
+  font-size: 17px;
+  margin: 0 0 8px;
+}
+.damage-card table.info td {
+  padding: 1px 10px 1px 0;
+  font-size: 12.5px;
+  vertical-align: top;
+}

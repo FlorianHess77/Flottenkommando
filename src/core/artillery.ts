@@ -5,7 +5,7 @@ import {
   SHIP_CLASSES, type GunSpec, type HitZone, type MountSpec, type ShipClassSpec, type WeaponGroupId,
 } from './config/ships';
 import {
-  classifyHit, dirToLocal, impactAngle, internalZone, resolvePenetration, segmentShipHit,
+  classifyHit, dirToLocal, impactAngle, internalZone, resolvePenetration, segmentShipHit, toLocal,
   type HitOutcome,
 } from './armor';
 import { dragConstant, simulateTrajectory, type TrajectoryPoint, type Vec3 } from './ballistics';
@@ -14,7 +14,7 @@ import {
   addLog, cloneState, currentPlayer, windVector, type AimState, type GameState, type GunGroupId,
   type ShipState, type WeaponGroupState,
 } from './state';
-import { applyHit } from './damage';
+import { applyHit, applyNearMiss, listDispersionFactor, type DamageEffect } from './damage';
 import { RuleError, checkGameOver, updateEliminations } from './turn';
 import { DEG, angleDiff, wrapAngle } from './units';
 
@@ -108,7 +108,7 @@ export function setAim(state: GameState, shipId: string, group: GunGroupId, aim:
 
 /** Streuung (Standardabweichung der Seitenrichtung, Radiant). */
 export function dispersionSigma(state: GameState, ship: ShipState, gun: GunSpec): number {
-  return (gun.dispersion * 0.5 / 1000) * ship.fireControlPenalty * (1 + state.weather.seaState * 0.08);
+  return (gun.dispersion * 0.5 / 1000) * ship.fireControlPenalty * (1 + state.weather.seaState * 0.08) * listDispersionFactor(ship);
 }
 
 export interface ShellHit {
@@ -122,6 +122,10 @@ export interface ShellHit {
   penetration: number;
   /** Einschlagpunkt */
   point: Vec3;
+  /** Einschlagpunkt in Schiffskoordinaten */
+  local: Vec3;
+  /** Folgen des Treffers (Brand, Leck, …) */
+  effects: DamageEffect[];
 }
 
 export interface ShellResult {
@@ -131,6 +135,8 @@ export interface ShellResult {
   hit: ShellHit | null;
   /** Nahtreffer (Wasserfontäne direkt neben einem Schiff) */
   nearMissShip: string | null;
+  /** Folgen eines Nahtreffers (z. B. Leck) */
+  nearMissEffects: DamageEffect[];
   ammo: AimState['ammo'];
   caliber: number;
 }
@@ -194,7 +200,7 @@ export function fireSalvo(state: GameState, shipId: string, group: GunGroupId): 
         return best.f;
       });
       const shell: ShellResult = {
-        mountIndex: m.index, trajectory: tr.points, impact: tr.impact, hit: null, nearMissShip: null, ammo: aim.ammo, caliber: gun.caliber,
+        mountIndex: m.index, trajectory: tr.points, impact: tr.impact, hit: null, nearMissShip: null, nearMissEffects: [], ammo: aim.ammo, caliber: gun.caliber,
       };
       const target = hitShip as ShipState | null;
       const info = hitInfo as ReturnType<typeof segmentShipHit>;
@@ -212,17 +218,23 @@ export function fireSalvo(state: GameState, shipId: string, group: GunGroupId): 
           shipId: target.id, zone, mountIndex: zoneInfo.mountIndex, outcome: pen.outcome, damage,
           armor: zoneInfo.armor, effectiveArmor: pen.effectiveArmor, penetration: pen.penetration,
           point: { x: tr.impact.x, y: tr.impact.y, z: tr.impact.z },
+          local: { ...info.local },
+          effects: [],
         };
         shell.hit = hit;
         const wasSunk = target.sunk;
-        applyHit(next, target, hit, player.id, aim.ammo);
+        hit.effects = applyHit(next, target, hit, player.id, aim.ammo, gun.caliber);
         if (!wasSunk && target.sunk) sunk.push(target.id);
       } else {
         // Nahtreffer: Einschlag dicht neben einem Schiff
         for (const t of targets) {
           const spec = SHIP_CLASSES[t.classId];
           const d = Math.hypot(tr.impact.x - t.motion.x, tr.impact.y - t.motion.y);
-          if (d < spec.length / 2 + 25) { shell.nearMissShip = t.id; break; }
+          if (d < spec.length / 2 + 25) {
+            shell.nearMissShip = t.id;
+            shell.nearMissEffects = applyNearMiss(next, t, gun.caliber, toLocal(t, tr.impact), player.id);
+            break;
+          }
         }
       }
       next.impacts.push({ owner: player.id, round: next.round, x: tr.impact.x, y: tr.impact.y, hit: shell.hit !== null, shooter: ship.id });

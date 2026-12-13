@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { ShellResult } from '../core/artillery';
 import { OUTCOME_LABEL, ZONE_LABEL } from '../core/armor';
+import { EFFECT_LABEL } from '../core/damage';
 import type { TrajectoryPoint } from '../core/ballistics';
 import type { Engine } from './engine';
 import type { Effects, FloatingTextStyle } from './effects';
@@ -165,16 +166,22 @@ export class SalvoAnimation {
     const pos = gameToWorld(r.impact);
     if (r.hit) {
       const strong = r.hit.outcome === 'penetration';
-      const size = 3 + r.caliber / 40 * (strong ? 1.6 : 0.8);
-      this.effects.explosion(pos, size, strong);
+      const magazine = r.hit.effects.includes('magazine');
+      const size = magazine ? 45 : 3 + r.caliber / 40 * (strong ? 1.6 : 0.8);
+      this.effects.explosion(pos, size, strong || magazine);
+      if (magazine) this.effects.explosion(pos.clone().add(new THREE.Vector3(0, 25, 0)), 30, true);
       const style: FloatingTextStyle = strong || r.hit.outcome === 'heHit' ? 'good' : r.hit.outcome === 'overpenetration' ? 'neutral' : 'bad';
       this.effects.floatingText(pos.clone().add(new THREE.Vector3(0, 10, 0)), `${OUTCOME_LABEL[r.hit.outcome]} – ${ZONE_LABEL[r.hit.zone]}`, style);
+      r.hit.effects.forEach((fx, k) => {
+        this.effects.floatingText(pos.clone().add(new THREE.Vector3(0, 22 + k * 11, 0)), EFFECT_LABEL[fx], 'info', 3.2);
+      });
       if (this.opts.sunk.has(r.hit.shipId)) {
         this.opts.sunk.delete(r.hit.shipId);
         this.effects.floatingText(pos.clone().add(new THREE.Vector3(0, 40, 0)), `${this.opts.shipName(r.hit.shipId)} versenkt!`, 'good', 4);
       }
     } else {
       this.effects.splash(pos, r.caliber);
+      if (r.nearMissEffects.length > 0) this.effects.floatingText(pos.clone().add(new THREE.Vector3(0, 14, 0)), `Nahtreffer – ${EFFECT_LABEL[r.nearMissEffects[0]!]}`, 'info', 3);
     }
     if (s === this.lead && this.opts.followCamera) {
       this.engine.rig.follow = null;

@@ -5,7 +5,7 @@ import { SHIP_CLASSES, type ShipClassId } from './config/ships';
 import { NATIONS, type NationId } from './config/nations';
 import { telegraphSpeed } from './kinematics';
 import { createRng, nextFloat, nextRange } from './rng';
-import { STATE_VERSION, type GameOptions, type GameState, type ShipState } from './state';
+import { STATE_VERSION, type GameOptions, type GameState, type ShipState, emptyDamage } from './state';
 import { MAP_HALF, wrapAngle } from './units';
 import { initialWeapons } from './artillery';
 
@@ -123,6 +123,7 @@ export function createGame(setup: GameSetup): GameState {
         aim: {},
         destroyedMounts: [],
         fireControlPenalty: 1,
+        damage: emptyDamage(),
       };
       state.ships.push(ship);
     });

@@ -128,6 +128,8 @@ export interface ShipClassSpec {
   structure: number;
   /** Auftriebsreserve: Wassereinbruch zehrt sie auf. */
   buoyancy: number;
+  /** Stärke der Schadenskontrolle (0 … 1): Brandbekämpfung, Lecksicherung, Reparaturen. */
+  damageControl: number;
   /** Sichtweite in m bei klarem Wetter. */
   sightRange: number;
   /** Flakstärke (Abschusschance-Faktor gegen Flugzeuge pro Runde in Reichweite). */
@@ -161,6 +163,7 @@ const destroyer: ShipClassSpec = {
   armor: { belt: 12, ends: 8, deck: 10, turret: 12, bridge: 8 },
   structure: 100,
   buoyancy: 100,
+  damageControl: 0.5,
   sightRange: 4500,
   aa: 0.6,
   sonarRange: 1500,
@@ -201,6 +204,7 @@ const lightCruiser: ShipClassSpec = {
   armor: { belt: 90, ends: 25, deck: 50, turret: 75, bridge: 40 },
   structure: 220,
   buoyancy: 220,
+  damageControl: 0.55,
   sightRange: 5500,
   aa: 1.2,
   sonarRange: 0,
@@ -246,6 +250,7 @@ const heavyCruiser: ShipClassSpec = {
   armor: { belt: 125, ends: 30, deck: 60, turret: 120, bridge: 60 },
   structure: 300,
   buoyancy: 300,
+  damageControl: 0.6,
   sightRange: 6000,
   aa: 1.4,
   sonarRange: 0,
@@ -292,6 +297,7 @@ const battleship: ShipClassSpec = {
   armor: { belt: 330, ends: 60, deck: 150, turret: 400, bridge: 250 },
   structure: 600,
   buoyancy: 600,
+  damageControl: 0.7,
   sightRange: 7000,
   aa: 2,
   sonarRange: 0,
@@ -335,6 +341,7 @@ const submarine: ShipClassSpec = {
   armor: { belt: 0, ends: 0, deck: 0, turret: 0, bridge: 10 },
   structure: 60,
   buoyancy: 50,
+  damageControl: 0.45,
   sightRange: 3500,
   aa: 0.2,
   sonarRange: 0,
@@ -372,6 +379,7 @@ const carrier: ShipClassSpec = {
   armor: { belt: 100, ends: 30, deck: 60, turret: 30, bridge: 30 },
   structure: 420,
   buoyancy: 420,
+  damageControl: 0.6,
   sightRange: 6000,
   aa: 2.5,
   sonarRange: 0,

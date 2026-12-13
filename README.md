@@ -3,9 +3,9 @@
 Rundenbasiertes 3D-Seekriegsspiel im Zweiten Weltkrieg, als installierbare Web-App (PWA)
 für **Android** (Chrome). Auf dem iPhone über Safari läuft sie ebenfalls. 2–4 Spieler spielen jeder gegen jeden an einem Gerät (Hot-Seat).
 
-> **Stand: Meilenstein 3 von 8.** Hot-Seat-Partien für 2–4 Spieler mit Bewegungsplanung,
-> Bewegungsanimation, Kollisionen, Übergabebildschirm, automatischem Speichern und Artillerie
-> mit echter Ballistik, Panzerdurchschlag und Granatenkamera.
+> **Stand: Meilenstein 4 von 8.** Hot-Seat-Partien für 2–4 Spieler mit Bewegungsplanung,
+> Artillerie mit echter Ballistik und Panzerdurchschlag sowie einem Schadensmodell mit
+> Bränden, Wassereinbruch, Schlagseite, Schadenskontrolle und sichtbarem Sinken.
 
 ## Spielen
 
@@ -54,9 +54,15 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    Granaten (überspringbar). Jede Gruppe hat pro Zug eine begrenzte Zahl Salven. Die eigenen
    Einschläge bleiben als Markierungen stehen (orange = Treffer, weiß = Fehlschuss), so dass man sich
    wie bei echtem Einschießen herantasten kann. Sie erscheinen erst, wenn die Granate einschlägt. Dann **Zug beenden ✓**.
-6. Haben alle Spieler gezogen, wird das **Rundenende** aufgelöst (ab Meilenstein 4/5: Torpedos,
-   Brände, Wassereinbruch), und Runde +1 beginnt.
-7. **Sieg:** Es gewinnt, wer als Letzter schwimmende Schiffe hat. Mit Rundenlimit gewinnt nach der
+6. Haben alle Spieler gezogen, wird das **Rundenende** aufgelöst: Brände wüten, Wasser dringt
+   durch Lecks ein, die Schadenskontrolle löscht, dichtet ab, pumpt, flutet gegen und repariert
+   (ab Meilenstein 5 laufen hier auch Torpedos weiter). Dann beginnt die nächste Runde. Schiffe,
+   die dabei sinken, sieht man nach der Übergabe untergehen.
+7. **Schäden:** Im Infopanel zeigt die Zeile „Schäden“ Symbole: 🔥 Brände, 💧 Wasser im Schiff,
+   ↘/↙ Schlagseite, ⚙ Maschinenleistung, „Ruder!“ (blockiert), ✕ zerstörte Lafetten. **🔧** öffnet
+   den Schadensbericht. Dort wählst du den **Schwerpunkt der Schadenskontrolle**: Ausgewogen,
+   Brände, Lecks oder Reparatur.
+8. **Sieg:** Es gewinnt, wer als Letzter schwimmende Schiffe hat. Mit Rundenlimit gewinnt nach der
    letzten Runde die meiste versenkte Tonnage (bei Gleichstand die meiste verbliebene).
 
 Der Spielstand wird nach **jeder Aktion** gespeichert (IndexedDB). Wird die App geschlossen, auch
@@ -193,6 +199,41 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 - Einschlagmarkierungen sind nur für ihren Besitzer sichtbar und bleiben bis zum Ende der folgenden Runde stehen.
 - Jede Salve wird vor der Animation berechnet und gespeichert.
 
+**Schadensmodell (Meilenstein 4)**
+- Zwei Lebenslinien: **Struktur** (fällt sie auf 0, sinkt das Schiff) und **Auftriebsreserve**
+  (Wasser im Schiff zehrt sie auf; ist sie verbraucht, läuft das Schiff voll und sinkt).
+- Trefferfolgen nach Zone, nur bei wirksamen Treffern (Durchschlag, HE-Treffer, teils Durchschuss):
+  - **Turm:** Lafette fällt aus (Durchschlag 60 %, HE 20 %). Sie feuert nicht mehr und erscheint
+    verrußt mit herabhängenden Rohren.
+  - **Brücke:** Feuerleitung beschädigt (mehr Streuung), selten Ruder blockiert.
+  - **Maschine:** weniger Höchstfahrt (bis 20 % Restleistung).
+  - **Ruder/Heck:** Ruder klemmt in der aktuellen Lage, bis es repariert ist.
+  - **Munitionskammer:** Explosion mit 22 % Wahrscheinlichkeit je Durchschlag, das Schiff ist sofort
+    verloren. Brände nahe einer Munitionskammer können sie ebenfalls zünden (3 % je Stufe und Runde).
+- **Lecks** entstehen bei Treffern nahe der Wasserlinie (unteres knappes Drittel des Freibords),
+  durch Nahtreffer schwerer Granaten (ab 200 mm, 20 %) und bei Kollisionen. Das Wasser läuft in eine
+  von sechs Abteilungen (Bug, Mitte, Heck × Backbord, Steuerbord). Einseitiges Wasser erzeugt
+  **Schlagseite**, Wasser vorn oder achtern **Vertrimmung**. Ab 30° Schlagseite **kentert** das
+  Schiff. Wasser im Schiff kostet Fahrt, Schlagseite kostet Treffgenauigkeit.
+- **Brände** entstehen vor allem durch Sprenggranaten (je nach Kaliber bis 60 %). Sie haben Stufe 1–3,
+  kosten pro Runde Struktur, können wachsen und überspringen. Brände im Maschinenraum schwächen
+  zusätzlich die Maschine.
+- **Schadenskontrolle** wirkt im Rundenende. Ihre Stärke hängt von der Klasse ab (Zerstörer 0,5 bis
+  Schlachtschiff 0,7). Der Schwerpunkt verteilt die Mannschaft: Ausgewogen (alles normal), Brände,
+  Lecks (abdichten, lenzen, gegenfluten) oder Reparatur (Maschine, Ruder, Feuerleitung). Der gewählte
+  Bereich arbeitet etwa 1,8- bis 2-mal so gut, die anderen nur halb so gut. Gegenfluten verringert die
+  Schlagseite, kostet aber Auftrieb. Zerstörte Lafetten und verlorene Struktur lassen sich nicht
+  reparieren.
+- Sinkt ein Schiff durch Brand oder Wasser, bekommt der Spieler die Tonnage, der es zuletzt getroffen hat.
+- Sinkarten sind sichtbar unterschiedlich: Kentern (rollt auf die Seite, geht kieloben unter),
+  Vollaufen (sackt langsam über den Bug oder das Heck weg), Munitionsexplosion (riesige Explosion,
+  schneller Untergang) und Strukturversagen.
+- Rauch und Flammen laufen über ein eigenes Partikelsystem mit einem Draw Call, damit auch mehrere
+  brennende Schiffe flüssig bleiben. Der Rauch zieht mit dem Wind.
+- Alle Werte stehen als Konstanten oben in `src/core/damage.ts` und in der Schiffskonfiguration
+  (`damageControl`).
+- Spielstände aus Meilenstein 2/3 werden beim Laden automatisch übernommen (ohne Schäden).
+
 **Nationen**
 - Alle vier Nationen haben **identische Schiffswerte**, damit das Spiel ausgeglichen bleibt. Sie
   unterscheiden sich in Anstrich und Schiffsnamen. Die Spielerfarbe erscheint als Band am
@@ -236,7 +277,7 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 1. ✅ Projektgerüst, 3D-Meer, Kamera, ein steuerbares Schiff, PWA-Grundlage, Deployment
 2. ✅ Zugsystem mit Bewegungsplanung und -ausführung, 2–4 Spieler, Übergabebildschirm, Speichern
 3. ✅ Artillerie mit Ballistik, Zielsystem, Granatenkamera
-4. ⬜ Schadensmodell, Brände, Wassereinbruch, Sinken, Siegbedingung
+4. ✅ Schadensmodell, Brände, Wassereinbruch, Sinken, Siegbedingung
 5. ⬜ Torpedos, U-Boote, Sonar, Wasserbomben
 6. ⬜ Wetter, Wind, Sichtweite, Nebel des Krieges, Rauch
 7. ⬜ Flugzeugträger und Staffeln, Flak

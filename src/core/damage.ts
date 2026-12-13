@@ -1,12 +1,376 @@
 /**
- * Schadensmodell (Grundstufe, Meilenstein 3). Meilenstein 4 ergänzt Ausfälle einzelner
- * Systeme, Brände, Wassereinbruch und Munitionskammerexplosionen.
+ * Schadensmodell: Trefferfolgen nach Zone (Türme, Brücke, Maschine, Ruder,
+ * Munitionskammer), Brände, Wassereinbruch mit Schlagseite, Schadenskontrolle und Sinken.
+ *
+ * Alle Funktionen arbeiten auf einem bereits kopierten Zustand (siehe `cloneState`) und
+ * nutzen ausschließlich den Zufallsgenerator im Zustand – dadurch deterministisch.
  */
-import type { AmmoType } from './armor';
-import type { ShellHit } from './artillery';
-import type { GameState, PlayerId, ShipState } from './state';
-import { applyStructureDamage } from './turn';
+import { SHIP_CLASSES, type ShipClassSpec } from './config/ships';
+import type { AmmoType, HitOutcome } from './armor';
+import type { Vec3 } from './ballistics';
+import type { HitZone } from './config/ships';
+import { RuleError } from './errors';
+import type { MotionLimits } from './kinematics';
+import { chance, nextFloat } from './rng';
+import {
+  COMPARTMENTS, addLog, type Compartment, type DamageControlFocus, type GameState, type PlayerId,
+  type ShipState, type SinkCause,
+} from './state';
+import { clamp } from './units';
 
-export function applyHit(state: GameState, ship: ShipState, hit: ShellHit, by: PlayerId, _ammo: AmmoType): void {
+/** Sichtbare Folgen eines Treffers (für Texte in der Animation). */
+export type DamageEffect = 'fire' | 'leak' | 'engine' | 'rudder' | 'fireControl' | 'turret' | 'magazine';
+
+export const EFFECT_LABEL: Readonly<Record<DamageEffect, string>> = {
+  fire: 'Brand!',
+  leak: 'Wassereinbruch!',
+  engine: 'Maschinenschaden!',
+  rudder: 'Ruder blockiert!',
+  fireControl: 'Feuerleitung beschädigt!',
+  turret: 'Turm ausgefallen!',
+  magazine: 'Munitionskammer explodiert!',
+};
+
+export const FOCUS_LABEL: Readonly<Record<DamageControlFocus, string>> = {
+  balanced: 'Ausgewogen',
+  fires: 'Brände',
+  flooding: 'Lecks',
+  repair: 'Reparatur',
+};
+
+export const SINK_CAUSE_LABEL: Readonly<Record<SinkCause, string>> = {
+  structure: 'schwer beschädigt',
+  flooding: 'vollgelaufen',
+  capsize: 'gekentert',
+  magazine: 'Munitionskammer explodiert',
+  collision: 'Kollision',
+};
+
+// ---- Stellschrauben -------------------------------------------------------------
+
+/** Chance, dass ein Durchschlag in die Munitionskammer sie zur Explosion bringt. */
+export const MAGAZINE_DETONATION_CHANCE = 0.22;
+/** Ab dieser Schlagseite (Grad) kentert das Schiff. */
+export const CAPSIZE_LIST_DEG = 30;
+/** Schlagseite in Grad bei Wasser auf nur einer Seite in Höhe der gesamten Auftriebsreserve. */
+const LIST_PER_BUOYANCY = 120;
+const TRIM_PER_BUOYANCY = 25;
+const MAX_FIRES = 5;
+
+/** Wirkung der Schadenskontrolle je Schwerpunkt (Brände, Lecks, Reparatur). */
+const FOCUS_FACTORS: Readonly<Record<DamageControlFocus, { fires: number; flooding: number; repair: number }>> = {
+  balanced: { fires: 1, flooding: 1, repair: 1 },
+  fires: { fires: 1.8, flooding: 0.5, repair: 0.4 },
+  flooding: { fires: 0.5, flooding: 1.8, repair: 0.4 },
+  repair: { fires: 0.5, flooding: 0.5, repair: 2 },
+};
+
+// ---- Abfragen -------------------------------------------------------------------
+
+export function totalWater(ship: ShipState): number {
+  let w = 0;
+  for (const c of COMPARTMENTS) w += ship.damage.water[c];
+  return w;
+}
+
+/** Anteil der Auftriebsreserve, der verbraucht ist (≥ 1 → Schiff sinkt). */
+export function floodFraction(ship: ShipState): number {
+  return totalWater(ship) / SHIP_CLASSES[ship.classId].buoyancy;
+}
+
+/** Schlagseite in Grad (positiv = nach Steuerbord). */
+export function listDegrees(ship: ShipState): number {
+  const w = ship.damage.water;
+  const stb = w.bowS + w.midS + w.sternS;
+  const port = w.bowP + w.midP + w.sternP;
+  return clamp(((stb - port) / SHIP_CLASSES[ship.classId].buoyancy) * LIST_PER_BUOYANCY, -90, 90);
+}
+
+/** Vertrimmung in Grad (positiv = Bug tiefer). */
+export function trimDegrees(ship: ShipState): number {
+  const w = ship.damage.water;
+  const bow = w.bowP + w.bowS, stern = w.sternP + w.sternS;
+  return clamp(((bow - stern) / SHIP_CLASSES[ship.classId].buoyancy) * TRIM_PER_BUOYANCY, -20, 20);
+}
+
+/** Einschränkungen der Fahrt durch Schäden – gilt für Vorschau und Ausführung. */
+export function motionLimits(ship: ShipState): MotionLimits {
+  const d = ship.damage;
+  const speedFactor = Math.max(0.1, (1 - d.engine) * (1 - 0.6 * Math.min(1, floodFraction(ship))));
+  return { speedFactor, jammedRudder: d.rudderJam, maxSpeedOverrideKn: null };
+}
+
+/** Zusätzliche Streuung durch Schlagseite. */
+export function listDispersionFactor(ship: ShipState): number {
+  return 1 + Math.abs(listDegrees(ship)) / 15;
+}
+
+/** Ist eine Waffenlafette in der Nähe dieser Längsposition (Munitionskammer)? */
+function nearMagazine(spec: ShipClassSpec, xf: number): boolean {
+  return spec.mounts.some((m) => m.group === 'main' && Math.abs(m.x - xf) < 0.08);
+}
+
+function compartmentAt(xf: number, side: number): Compartment {
+  const s = side >= 0 ? 'S' : 'P';
+  if (xf > 0.17) return `bow${s}`;
+  if (xf < -0.17) return `stern${s}`;
+  return `mid${s}`;
+}
+
+// ---- Schaden anwenden ------------------------------------------------------------
+
+/** Strukturschaden anwenden; fällt die Struktur auf 0, sinkt das Schiff. */
+export function applyStructureDamage(state: GameState, ship: ShipState, amount: number, by: PlayerId | null = null, cause: SinkCause = 'structure'): void {
+  if (ship.sunk || amount <= 0) return;
+  if (by !== null) ship.damage.lastHitBy = by;
+  ship.structure = Math.max(0, ship.structure - amount);
+  if (ship.structure <= 0) sinkShip(state, ship, by ?? ship.damage.lastHitBy, cause);
+}
+
+export function sinkShip(state: GameState, ship: ShipState, by: PlayerId | null, cause: SinkCause = 'structure'): void {
+  if (ship.sunk) return;
+  ship.sunk = true;
+  ship.sunkRound = state.round;
+  ship.damage.sinkCause = cause;
+  ship.damage.fires = [];
+  ship.damage.leaks = [];
+  ship.motion = { ...ship.motion, speed: 0 };
+  addLog(state, `${ship.name} ist gesunken (${SINK_CAUSE_LABEL[cause]})!`);
+  const credit = by ?? ship.damage.lastHitBy;
+  if (credit !== null && credit !== ship.owner) {
+    const p = state.players.find((pl) => pl.id === credit);
+    if (p) p.sunkTonnage += SHIP_CLASSES[ship.classId].displacement;
+  }
+}
+
+function detonateMagazine(state: GameState, ship: ShipState, by: PlayerId | null): void {
+  addLog(state, `Die Munitionskammer der ${ship.name} explodiert!`);
+  ship.structure = 0;
+  sinkShip(state, ship, by, 'magazine');
+}
+
+export function addLeak(ship: ShipState, compartment: Compartment, rate: number): void {
+  if (rate < 0.3) return;
+  const existing = ship.damage.leaks.find((l) => l.compartment === compartment);
+  if (existing) existing.rate += rate;
+  else ship.damage.leaks.push({ compartment, rate });
+}
+
+export function startFire(ship: ShipState, xf: number, inEngine: boolean): void {
+  const spec = SHIP_CLASSES[ship.classId];
+  const fires = ship.damage.fires;
+  const near = fires.find((f) => Math.abs(f.x - xf) < 0.08);
+  if (near) {
+    near.intensity = Math.min(3, near.intensity + 1);
+    return;
+  }
+  if (fires.length >= MAX_FIRES) {
+    const f = fires[0]!;
+    f.intensity = Math.min(3, f.intensity + 1);
+    return;
+  }
+  fires.push({ x: clamp(xf, -0.45, 0.45), intensity: 1, nearMagazine: nearMagazine(spec, xf), inEngine });
+}
+
+/** Ein Granatentreffer, wie ihn `fireSalvo` liefert. */
+export interface HitInput {
+  zone: HitZone;
+  mountIndex: number | null;
+  outcome: HitOutcome;
+  damage: number;
+  /** Trefferpunkt in Schiffskoordinaten (x längs, y quer nach Steuerbord, z Höhe) */
+  local: Vec3;
+}
+
+/**
+ * Wendet einen Granatentreffer an und liefert die sichtbaren Folgen.
+ * Reihenfolge: Systemschäden → Wassereinbruch → Brand → Strukturschaden.
+ */
+export function applyHit(state: GameState, ship: ShipState, hit: HitInput, by: PlayerId, ammo: AmmoType, caliber: number): DamageEffect[] {
+  const fx: DamageEffect[] = [];
+  if (ship.sunk) return fx;
+  const spec = SHIP_CLASSES[ship.classId];
+  const rng = state.rng;
+  const d = ship.damage;
+  const o = hit.outcome;
+  const pen = o === 'penetration';
+  const effective = pen || o === 'heHit' || o === 'overpenetration';
+  const xf = clamp(hit.local.x / spec.length, -0.5, 0.5);
+  d.lastHitBy = by;
+
+  switch (hit.zone) {
+    case 'turret': {
+      const m = hit.mountIndex;
+      if (m !== null && !ship.destroyedMounts.includes(m) && chance(rng, pen ? 0.6 : o === 'heHit' ? 0.2 : 0)) {
+        ship.destroyedMounts.push(m);
+        fx.push('turret');
+      }
+      break;
+    }
+    case 'bridge':
+      if (effective) {
+        ship.fireControlPenalty = Math.min(2.5, ship.fireControlPenalty + (pen ? 0.35 : 0.15));
+        fx.push('fireControl');
+        if (d.rudderJam === null && chance(rng, pen ? 0.2 : 0.05)) {
+          d.rudderJam = ship.motion.rudder;
+          fx.push('rudder');
+        }
+      }
+      break;
+    case 'engine':
+      if (pen) {
+        d.engine = Math.min(0.8, d.engine + 0.2 + nextFloat(rng) * 0.15);
+        fx.push('engine');
+      }
+      break;
+    case 'rudder':
+      if (effective && d.rudderJam === null && chance(rng, pen ? 0.55 : 0.25)) {
+        // Ruder klemmt in der aktuellen Lage
+        d.rudderJam = Math.round(ship.motion.rudder * 7) / 7;
+        fx.push('rudder');
+      }
+      break;
+    case 'magazine':
+      if (pen && chance(rng, MAGAZINE_DETONATION_CHANCE)) {
+        fx.push('magazine');
+        detonateMagazine(state, ship, by);
+        return fx;
+      }
+      break;
+    default:
+      break;
+  }
+
+  // Wassereinbruch bei Treffern nahe der Wasserlinie
+  const low = hit.local.z < spec.freeboard * 0.45;
+  if (low && (pen || o === 'overpenetration' || (o === 'heHit' && caliber >= 150))) {
+    const rate = hit.damage * (pen ? 0.35 : o === 'overpenetration' ? 0.2 : 0.15);
+    if (rate >= 0.3) {
+      addLeak(ship, compartmentAt(xf, hit.local.y), rate);
+      fx.push('leak');
+    }
+  }
+
+  // Brand: vor allem Sprenggranaten
+  let fireP = 0;
+  if (ammo === 'HE') fireP = o === 'heHit' ? Math.min(0.6, 0.12 + caliber / 700) : o === 'heNoEffect' ? Math.min(0.3, 0.05 + caliber / 1400) : 0;
+  else if (pen) fireP = hit.zone === 'magazine' ? 0.5 : 0.12;
+  if (fireP > 0 && chance(rng, fireP)) {
+    startFire(ship, xf, hit.zone === 'engine');
+    fx.push('fire');
+  }
+
   applyStructureDamage(state, ship, hit.damage, by);
+  return fx;
+}
+
+/** Nahtreffer schwerer Granaten können Lecks schlagen. */
+export function applyNearMiss(state: GameState, ship: ShipState, caliber: number, local: Vec3, by: PlayerId): DamageEffect[] {
+  if (ship.sunk || caliber < 200 || !chance(state.rng, 0.2)) return [];
+  const spec = SHIP_CLASSES[ship.classId];
+  ship.damage.lastHitBy = by;
+  addLeak(ship, compartmentAt(clamp(local.x / spec.length, -0.5, 0.5), local.y), caliber / 45);
+  return ['leak'];
+}
+
+/** Kollision: Leck auf der Seite, auf der das andere Schiff liegt. */
+export function applyCollisionLeak(ship: ShipState, otherX: number, otherY: number, damage: number): void {
+  const spec = SHIP_CLASSES[ship.classId];
+  const dx = otherX - ship.motion.x, dy = otherY - ship.motion.y;
+  const s = Math.sin(ship.motion.heading), c = Math.cos(ship.motion.heading);
+  const u = dx * s + dy * c, v = dx * c - dy * s;
+  const xf = clamp(u / spec.length, -0.5, 0.5);
+  addLeak(ship, compartmentAt(xf, v), damage * 0.3);
+}
+
+// ---- Schadenskontrolle -------------------------------------------------------------
+
+/**
+ * Rundenende: Brände wüten und breiten sich aus, Wasser dringt ein, die
+ * Schadenskontrolle löscht, dichtet ab, pumpt, flutet gegen und repariert.
+ */
+export function resolveDamage(state: GameState): void {
+  const rng = state.rng;
+  for (const ship of state.ships) {
+    if (ship.sunk) continue;
+    const spec = SHIP_CLASSES[ship.classId];
+    const d = ship.damage;
+    const f = FOCUS_FACTORS[d.focus];
+    const dc = spec.damageControl;
+    // Meldungen der Schadenskontrolle nur, wenn das Schiff die Runde übersteht
+    const notes: string[] = [];
+
+    // Brände
+    let fireDamage = 0;
+    const spread: { x: number; inEngine: boolean }[] = [];
+    for (const fire of d.fires) {
+      fireDamage += Math.max(1.5, spec.structure * 0.02) * fire.intensity;
+      if (fire.inEngine) d.engine = Math.min(0.8, d.engine + 0.04 * fire.intensity);
+      if (fire.nearMagazine && chance(rng, 0.03 * fire.intensity)) {
+        detonateMagazine(state, ship, d.lastHitBy);
+        break;
+      }
+      if (chance(rng, Math.min(0.9, dc * 0.55 * f.fires))) fire.intensity -= 1;
+      else if (chance(rng, 0.2)) fire.intensity = Math.min(3, fire.intensity + 1);
+      if (fire.intensity >= 2 && chance(rng, 0.08)) spread.push({ x: fire.x + (nextFloat(rng) < 0.5 ? -0.1 : 0.1), inEngine: false });
+    }
+    if (ship.sunk) continue;
+    const before = d.fires.length;
+    d.fires = d.fires.filter((fi) => fi.intensity > 0);
+    if (before > d.fires.length) notes.push(`${ship.name}: ${before - d.fires.length === 1 ? 'Brand' : `${before - d.fires.length} Brände`} gelöscht.`);
+    for (const sp of spread) startFire(ship, sp.x, sp.inEngine);
+
+    // Wassereinbruch und Abdichten
+    for (const leak of d.leaks) {
+      d.water[leak.compartment] += leak.rate;
+      if (chance(rng, Math.min(0.9, dc * 0.45 * f.flooding))) leak.rate *= 0.4;
+    }
+    const leaksBefore = d.leaks.length;
+    d.leaks = d.leaks.filter((l) => l.rate >= 0.4);
+    if (leaksBefore > d.leaks.length) notes.push(`${ship.name}: Leck abgedichtet.`);
+
+    // Pumpen
+    const water = totalWater(ship);
+    if (water > 0) {
+      const pump = Math.min(water, spec.buoyancy * 0.012 * dc * f.flooding);
+      for (const c of COMPARTMENTS) d.water[c] = Math.max(0, d.water[c] - pump * (d.water[c] / water));
+    }
+
+    // Gegenfluten bei Schlagseite
+    const list = listDegrees(ship);
+    if (Math.abs(list) > 4) {
+      const w = d.water;
+      const asym = Math.abs((w.bowS + w.midS + w.sternS) - (w.bowP + w.midP + w.sternP));
+      const amount = asym * Math.min(0.6, 0.35 * dc * f.flooding);
+      if (list > 0) w.midP += amount; else w.midS += amount;
+      if (amount > spec.buoyancy * 0.01) notes.push(`${ship.name}: Gegenfluten gegen ${Math.abs(list).toFixed(0)}° Schlagseite.`);
+    }
+
+    // Reparaturen
+    d.engine = Math.max(0, d.engine - 0.08 * dc * f.repair);
+    ship.fireControlPenalty = Math.max(1, ship.fireControlPenalty - 0.15 * dc * f.repair);
+    if (d.rudderJam !== null && chance(rng, Math.min(0.9, 0.35 * dc * f.repair))) {
+      d.rudderJam = null;
+      notes.push(`${ship.name}: Ruder wieder klar.`);
+    }
+
+    applyStructureDamage(state, ship, fireDamage, null, 'structure');
+    if (ship.sunk) continue;
+    ship.buoyancy = Math.max(0, spec.buoyancy - totalWater(ship));
+    if (floodFraction(ship) >= 1) sinkShip(state, ship, null, 'flooding');
+    else if (Math.abs(listDegrees(ship)) >= CAPSIZE_LIST_DEG) sinkShip(state, ship, null, 'capsize');
+    else for (const n of notes) addLog(state, n, ship.owner);
+  }
+}
+
+/** Schwerpunkt der Schadenskontrolle setzen (in Bewegungs- und Feuerphase erlaubt). */
+export function setDamageControlFocus(state: GameState, shipId: string, focus: DamageControlFocus): GameState {
+  const next = structuredClone(state);
+  const ship = next.ships.find((s) => s.id === shipId);
+  if (!ship || ship.sunk) throw new RuleError('Schiff nicht gefunden.');
+  const cur = next.players[next.current];
+  if (!cur || ship.owner !== cur.id) throw new RuleError('Nicht dein Schiff.');
+  if (next.phase === 'gameOver') throw new RuleError('Die Partie ist beendet.');
+  ship.damage.focus = focus;
+  return next;
 }

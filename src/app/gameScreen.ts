@@ -3,8 +3,9 @@ import { SHIP_CLASSES } from '../core/config/ships';
 import {
   TELEGRAPH_LABEL, TELEGRAPH_ORDER, simulatePath, type HelmOrder, type MotionOrders,
 } from '../core/kinematics';
-import { currentPlayer, playerById, shipsOf, type GameState, type LogEntry, type ShipState } from '../core/state';
-import { endTurn, executeMovement, setOrders } from '../core/turn';
+import { currentPlayer, playerById, shipsOf, type DamageControlFocus, type GameState, type LogEntry, type ShipState } from '../core/state';
+import { RuleError, endTurn, executeMovement, setOrders } from '../core/turn';
+import { CAPSIZE_LIST_DEG, FOCUS_LABEL, SINK_CAUSE_LABEL, floodFraction, listDegrees, motionLimits, setDamageControlFocus } from '../core/damage';
 import { DEG, headingToDegrees, msToKnots, wrapAngle } from '../core/units';
 import type { Engine } from '../render/engine';
 import { WorldView } from '../render/world';
@@ -54,6 +55,8 @@ export class GameScreen implements Screen {
   private saveTimer = 0;
   private firePanel: FirePanel | null = null;
   private pendingRoundSummary: LogEntry[] = [];
+  /** Im Rundenende gesunkene Schiffe, deren Sinken nach der Übergabe gezeigt wird */
+  private pendingSinks: string[] = [];
 
   constructor(private readonly engine: Engine, ui: HTMLElement, state: GameState, private readonly deps: GameScreenDeps) {
     this.state = state;
@@ -140,6 +143,8 @@ export class GameScreen implements Screen {
     this.setOverlay(null);
     this.mode = 'plan';
     this.refreshImpactMarkers();
+    const sinking = this.pendingSinks[0];
+    this.showRoundEndEvents();
     const own = this.ownShips();
     this.selected = own[0]?.id ?? null;
     const sel = this.selectedShip();
@@ -148,8 +153,34 @@ export class GameScreen implements Screen {
       this.engine.rig.setTarget(pos, true);
       this.engine.rig.setView(-sel.motion.heading + 0.5, 0.42, Math.max(450, SHIP_CLASSES[sel.classId].length * 3.2), true);
     }
+    // Im Rundenende gesunkenes Schiff zeigen
+    const sinkPos = sinking ? this.world.positionOf(sinking) : null;
+    if (sinkPos && sinking) {
+      const spec = SHIP_CLASSES[this.state.ships.find((x) => x.id === sinking)!.classId];
+      this.engine.rig.setTarget(sinkPos, true);
+      this.engine.rig.setView(this.engine.rig.yaw + 0.6, 0.3, Math.max(350, spec.length * 2.8), true);
+    }
     if (this.state.phase === 'move') this.enterPlan();
     else this.enterFire();
+  }
+
+  /** Nach der Übergabe: im Rundenende gesunkene Schiffe zeigen, eigenen Schadensbericht melden. */
+  private showRoundEndEvents(): void {
+    for (const id of this.pendingSinks) {
+      const ship = this.state.ships.find((x) => x.id === id);
+      const pos = this.world.positionOf(id);
+      if (ship && pos && ship.damage.sinkCause === 'magazine') {
+        this.effects.explosion(pos.clone().setY(8), 45, true);
+        this.effects.explosion(pos.clone().setY(30), 30, true);
+      }
+      if (ship) this.toast(`${ship.name} sinkt – ${SINK_CAUSE_LABEL[ship.damage.sinkCause ?? 'structure']}.`);
+      this.world.releaseSinking(id);
+    }
+    this.pendingSinks = [];
+    this.world.releaseSinking();
+    const me = this.me;
+    const report = this.state.log.filter((l) => l.roundEnd && l.player === me && l.round === this.state.round - 1);
+    for (const l of report.slice(-4)) this.toast(l.text);
   }
 
   // ---- Bewegungsplanung ----------------------------------------------------
@@ -210,6 +241,13 @@ export class GameScreen implements Screen {
       valueLabel.textContent = helmText(helm);
       this.changeOrders({ ...cur, helm }, false);
     };
+    if (ship.damage.rudderJam !== null) {
+      this.bottom.replaceChildren(el('div', { class: 'panel rudder-panel' },
+        el('span', { class: 'label', text: 'Ruder' }),
+        el('div', { class: 'rudder-value', style: 'min-width:0;color:var(--danger)', text: `blockiert: ${helmText({ mode: 'rudder', rudder: ship.damage.rudderJam })}` }),
+        el('span', { class: 'sub', style: 'font-size:12px;color:var(--muted)', text: 'Reparatur über 🔧' })));
+      return;
+    }
     const courseMode = orders.helm.mode === 'course';
     this.bottom.replaceChildren(el('div', { class: 'panel rudder-panel' },
       courseMode ? null : el('span', { class: 'label', text: 'Ruder' }),
@@ -239,7 +277,55 @@ export class GameScreen implements Screen {
         tr('Zustand', el('span', {}, el('span', { class: 'bar' }, el('i', { style: `width:${pct}%;background:${pct > 60 ? 'var(--ok)' : pct > 30 ? 'var(--accent)' : 'var(--danger)'}` })), ` ${pct}%`)),
         tr('Fahrt', `${msToKnots(m.speed).toFixed(1)} kn`),
         tr('Kurs', `${pad3(headingToDegrees(m.heading))}°`),
-        ship.owner === this.me ? tr('Munition', ammoText(ship)) : null));
+        ship.owner === this.me ? tr('Munition', ammoText(ship)) : null,
+        tr('Schäden', el('span', { class: 'dmg-row' }, ...damageBadges(ship),
+          ship.owner === this.me && this.mode !== 'animating' ? button('🔧', () => this.openDamageCard(ship.id), 'tiny') : null))));
+  }
+
+  /** Schadensbericht und Schwerpunkt der Schadenskontrolle für ein eigenes Schiff. */
+  private openDamageCard(shipId: string): void {
+    const ship = this.state.ships.find((s) => s.id === shipId);
+    if (!ship || ship.sunk) return;
+    const spec = SHIP_CLASSES[ship.classId];
+    const d = ship.damage;
+    const close = (): void => overlay.remove();
+    const flood = floodFraction(ship);
+    const list = listDegrees(ship);
+    const leakRate = d.leaks.reduce((a, l) => a + l.rate, 0);
+    const mains = spec.mounts.map((m, i) => ({ m, i })).filter((x) => x.m.group === 'main' || x.m.group === 'secondary');
+    const lost = mains.filter((x) => ship.destroyedMounts.includes(x.i)).length;
+    const rows: [string, string][] = [
+      ['Struktur', `${Math.round((ship.structure / spec.structure) * 100)} %`],
+      ['Brände', d.fires.length === 0 ? 'keine' : d.fires.map((f) => '🔥'.repeat(f.intensity)).join('  ') + (d.fires.some((f) => f.nearMagazine) ? ' – nahe Munitionskammer!' : '')],
+      ['Lecks', d.leaks.length === 0 ? 'keine' : `${d.leaks.length} (≈ ${Math.round((leakRate / spec.buoyancy) * 100)} % Auftrieb/Runde)`],
+      ['Wasser im Schiff', `${Math.round(flood * 100)} % der Auftriebsreserve`],
+      ['Schlagseite', Math.abs(list) < 0.5 ? 'keine' : `${Math.abs(list).toFixed(1)}° nach ${list > 0 ? 'Steuerbord' : 'Backbord'} (kentert ab ${CAPSIZE_LIST_DEG}°)`],
+      ['Maschine', d.engine <= 0.01 ? 'intakt' : `${Math.round((1 - d.engine) * 100)} % Leistung`],
+      ['Ruder', d.rudderJam === null ? 'klar' : `blockiert (${helmText({ mode: 'rudder', rudder: d.rudderJam })})`],
+      ['Feuerleitung', ship.fireControlPenalty <= 1.01 ? 'intakt' : `beschädigt (Streuung +${Math.round((ship.fireControlPenalty - 1) * 100)} %)`],
+      ['Geschütze', lost === 0 ? 'alle einsatzbereit' : `${lost} von ${mains.length} Lafetten zerstört`],
+    ];
+    const setFocus = (f: DamageControlFocus): void => {
+      try {
+        this.commit(setDamageControlFocus(this.state, shipId, f));
+      } catch (e) {
+        if (e instanceof RuleError) this.toast(e.message); else throw e;
+      }
+      close();
+      this.openDamageCard(shipId);
+    };
+    const overlay = el('div', { class: 'overlay' }, el('div', { class: 'card damage-card' },
+      el('h2', { text: `Schadensbericht – ${ship.name}` }),
+      el('div', { class: 'damage-cols' },
+        el('table', { class: 'info' }, ...rows.map(([k, v]) => tr(k, v))),
+        el('div', { class: 'damage-dc' },
+          el('div', { class: 'label', text: 'Schadenskontrolle' }),
+          ...(['balanced', 'fires', 'flooding', 'repair'] as const).map((f) =>
+            button(FOCUS_LABEL[f], () => setFocus(f), `small ${d.focus === f ? 'active' : ''}`)),
+          el('p', { class: 'sub', text: FOCUS_HINT[d.focus] }),
+          button('Schließen', close, 'primary')))));
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+    this.root.append(overlay);
   }
 
   private changeOrders(orders: MotionOrders, rerender = true): void {
@@ -255,8 +341,9 @@ export class GameScreen implements Screen {
     const color = currentPlayer(this.state).color;
     for (const s of this.ownShips()) {
       const spec = SHIP_CLASSES[s.classId];
-      const a = simulatePath(s.motion, s.orders, spec, 60, undefined, 1);
-      const b = simulatePath(a.final, s.orders, spec, 60, undefined, 1);
+      const lim = motionLimits(s);
+      const a = simulatePath(s.motion, s.orders, spec, 60, lim, 1);
+      const b = simulatePath(a.final, s.orders, spec, 60, lim, 1);
       this.world.setPreview(s.id, a.samples, b.samples, color, s.id === this.selected);
     }
   }
@@ -368,7 +455,12 @@ export class GameScreen implements Screen {
     this.firePanel?.dispose();
     this.firePanel = null;
     const before = this.state.round;
+    const wasAfloat = new Set(this.state.ships.filter((x) => !x.sunk).map((x) => x.id));
     const r = endTurn(this.state);
+    // Im Rundenende gesunkene Schiffe erst nach der Übergabe sinken lassen
+    const newlySunk = r.state.ships.filter((x) => x.sunk && wasAfloat.has(x.id)).map((x) => x.id);
+    this.world.deferSinking(newlySunk);
+    this.pendingSinks = newlySunk;
     this.commit(r.state);
     if (r.roundEnded) {
       this.pendingRoundSummary = this.state.log.filter((l) => l.round === before && l.player === null);
@@ -381,6 +473,7 @@ export class GameScreen implements Screen {
 
   private showGameOver(): void {
     this.mode = 'over';
+    this.world.releaseSinking();
     this.clearHud();
     this.world.clearPreviews();
     const winner = this.state.winner !== null ? playerById(this.state, this.state.winner) : null;
@@ -473,6 +566,30 @@ export class GameScreen implements Screen {
     this.engine.rig.follow = null;
     this.root.remove();
   }
+}
+
+const FOCUS_HINT: Record<DamageControlFocus, string> = {
+  balanced: 'Die Mannschaft verteilt sich auf Brände, Lecks und Reparaturen.',
+  fires: 'Vorrangig Brände löschen – Lecks und Reparaturen kommen langsamer voran.',
+  flooding: 'Vorrangig Lecks abdichten, lenzen und gegenfluten.',
+  repair: 'Vorrangig Maschine, Ruder und Feuerleitung instand setzen.',
+};
+
+/** Kurze Schadenssymbole für das Infopanel. */
+function damageBadges(ship: ShipState): (HTMLElement | string)[] {
+  const d = ship.damage;
+  const out: HTMLElement[] = [];
+  const badge = (text: string, cls = ''): HTMLElement => el('span', { class: `dmg-badge ${cls}`, text });
+  const fires = d.fires.reduce((a, f) => a + f.intensity, 0);
+  if (fires > 0) out.push(badge(`🔥${d.fires.length}`, 'bad'));
+  const flood = floodFraction(ship);
+  if (d.leaks.length > 0 || flood > 0.02) out.push(badge(`💧${Math.round(flood * 100)}%`, d.leaks.length > 0 ? 'bad' : ''));
+  const list = listDegrees(ship);
+  if (Math.abs(list) >= 1) out.push(badge(`${list > 0 ? '↘' : '↙'}${Math.abs(list).toFixed(0)}°`, Math.abs(list) > 15 ? 'bad' : ''));
+  if (d.engine > 0.01) out.push(badge(`⚙${Math.round((1 - d.engine) * 100)}%`));
+  if (d.rudderJam !== null) out.push(badge('Ruder!', 'bad'));
+  if (ship.destroyedMounts.length > 0) out.push(badge(`✕${ship.destroyedMounts.length}`));
+  return out.length > 0 ? out : ['keine'];
 }
 
 function ammoText(ship: ShipState): string {

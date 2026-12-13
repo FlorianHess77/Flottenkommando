@@ -3,7 +3,7 @@
  */
 import { SHIP_CLASSES } from './config/ships';
 import { NATIONS } from './config/nations';
-import { STATE_VERSION, type GameState } from './state';
+import { COMPARTMENTS, STATE_VERSION, emptyDamage, type GameState } from './state';
 
 export class SaveFormatError extends Error {}
 
@@ -27,6 +27,11 @@ export function deserializeGame(json: string): GameState {
     throw new SaveFormatError('Spielstand ist kein gültiges JSON.');
   }
   if (!isObj(data)) throw new SaveFormatError('Spielstand hat ein ungültiges Format.');
+  // Ältere Spielstände hochstufen
+  if (data.version === 3 && Array.isArray(data.ships)) {
+    for (const s of data.ships) if (isObj(s) && !('damage' in s)) s.damage = emptyDamage();
+    data.version = 4;
+  }
   if (data.version !== STATE_VERSION) throw new SaveFormatError(`Spielstand-Version ${String(data.version)} wird nicht unterstützt.`);
   if (!num(data.round) || !num(data.current) || !isObj(data.rng) || !num((data.rng as Record<string, unknown>).s)) {
     throw new SaveFormatError('Spielstand unvollständig (Runde/Zufallsgenerator).');
@@ -46,6 +51,12 @@ export function deserializeGame(json: string): GameState {
     }
     const m = s.motion;
     if (!num(m.x) || !num(m.y) || !num(m.heading) || !num(m.speed)) throw new SaveFormatError('Ungültige Schiffsposition.');
+    const d = s.damage;
+    if (!isObj(d) || !Array.isArray(d.fires) || !Array.isArray(d.leaks) || !isObj(d.water) || !num(d.engine)
+      || !COMPARTMENTS.every((c) => num((d.water as Record<string, unknown>)[c]))
+      || !['balanced', 'fires', 'flooding', 'repair'].includes(String(d.focus))) {
+      throw new SaveFormatError('Ungültiger Schadenszustand.');
+    }
   }
   if ((data.current as number) < 0 || (data.current as number) >= data.players.length) {
     throw new SaveFormatError('Ungültiger aktueller Spieler.');

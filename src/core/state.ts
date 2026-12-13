@@ -8,7 +8,7 @@ import type { NationId } from './config/nations';
 import type { MotionOrders, MotionState } from './kinematics';
 import type { RngState } from './rng';
 
-export const STATE_VERSION = 3;
+export const STATE_VERSION = 4;
 
 export type PlayerId = number;
 
@@ -60,6 +60,48 @@ export interface ShipState {
   destroyedMounts: number[];
   /** Zustand der Feuerleitung: 1 = intakt; größere Werte = mehr Streuung */
   fireControlPenalty: number;
+  damage: DamageState;
+}
+
+/** Abteilungen für Wassereinbruch: Bug/Mitte/Heck × Backbord/Steuerbord. */
+export type Compartment = 'bowP' | 'bowS' | 'midP' | 'midS' | 'sternP' | 'sternS';
+export const COMPARTMENTS: readonly Compartment[] = ['bowP', 'bowS', 'midP', 'midS', 'sternP', 'sternS'];
+
+/** Schwerpunkt der Schadenskontrolle. */
+export type DamageControlFocus = 'balanced' | 'fires' | 'flooding' | 'repair';
+
+export interface FireState {
+  /** Längsposition als Anteil der Schiffslänge (+0.5 = Bug) */
+  x: number;
+  /** Stärke 1 … 3 */
+  intensity: number;
+  /** Brand in der Nähe einer Munitionskammer */
+  nearMagazine: boolean;
+  /** Brand im Maschinenraum */
+  inEngine: boolean;
+}
+
+export interface LeakState {
+  compartment: Compartment;
+  /** Wassereinbruch in Auftriebspunkten pro Runde */
+  rate: number;
+}
+
+export type SinkCause = 'structure' | 'flooding' | 'capsize' | 'magazine' | 'collision';
+
+export interface DamageState {
+  fires: FireState[];
+  leaks: LeakState[];
+  /** Eingedrungenes Wasser je Abteilung (Auftriebspunkte) */
+  water: Record<Compartment, number>;
+  /** Maschinenschaden 0 (intakt) … 0.8 */
+  engine: number;
+  /** Blockiertes Ruder (Ruderlage −1 … 1) oder null */
+  rudderJam: number | null;
+  focus: DamageControlFocus;
+  sinkCause: SinkCause | null;
+  /** Wer zuletzt getroffen hat (für die Wertung, wenn Brand/Wasser das Schiff versenken) */
+  lastHitBy: PlayerId | null;
 }
 
 /** Einschlagsmarkierung eigener Schüsse (zum Einschießen). */
@@ -87,6 +129,8 @@ export interface LogEntry {
   round: number;
   player: PlayerId | null;
   text: string;
+  /** Eintrag stammt aus der Rundenende-Phase (Brände, Wasser, Schadenskontrolle) */
+  roundEnd?: boolean;
 }
 
 export interface GameOptions {
@@ -112,6 +156,19 @@ export interface GameState {
   winner: PlayerId | null;
   /** Fortlaufender Zähler für eindeutige IDs */
   nextId: number;
+}
+
+export function emptyDamage(): DamageState {
+  return {
+    fires: [],
+    leaks: [],
+    water: { bowP: 0, bowS: 0, midP: 0, midS: 0, sternP: 0, sternS: 0 },
+    engine: 0,
+    rudderJam: null,
+    focus: 'balanced',
+    sinkCause: null,
+    lastHitBy: null,
+  };
 }
 
 export function currentPlayer(state: GameState): PlayerState {

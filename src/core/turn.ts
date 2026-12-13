@@ -9,11 +9,14 @@ import { SHIP_CLASSES } from './config/ships';
 import { capsulesCollide, collisionDamage, shipCapsule } from './collision';
 import { stepMotion, type MotionOrders, type MotionState, type PathSample } from './kinematics';
 import {
-  addLog, cloneState, currentPlayer, shipsOf, type GameState, type PlayerId, type ShipState,
+  addLog, cloneState, currentPlayer, shipsOf, type GameState, type PlayerId,
 } from './state';
 import { ROUND_SECONDS, SIM_DT } from './units';
+import { RuleError } from './errors';
+import { applyCollisionLeak, applyStructureDamage, motionLimits, resolveDamage, sinkShip } from './damage';
 
-export class RuleError extends Error {}
+export { RuleError };
+export { applyStructureDamage, sinkShip };
 
 /** Abstand der aufgezeichneten Pfadpunkte für die Animation (s). */
 const SAMPLE_INTERVAL = 0.5;
@@ -62,6 +65,8 @@ export function executeMovement(state: GameState): MoveResult {
   const edgeStops = new Set<string>();
   const hitPairs = new Set<string>();
   for (const s of movers) paths[s.id] = [{ ...s.motion, t: 0 }];
+  // Schäden (Maschine, Ruder, Wasser) begrenzen die Fahrt für die ganze Runde
+  const limits = new Map(movers.map((s) => [s.id, motionLimits(s)]));
 
   const steps = Math.round(ROUND_SECONDS / SIM_DT);
   const every = Math.round(SAMPLE_INTERVAL / SIM_DT);
@@ -70,7 +75,7 @@ export function executeMovement(state: GameState): MoveResult {
     const proposed = new Map<string, MotionState>();
     for (const s of movers) {
       if (s.sunk) continue;
-      const r = stepMotion(s.motion, s.orders, SHIP_CLASSES[s.classId], SIM_DT);
+      const r = stepMotion(s.motion, s.orders, SHIP_CLASSES[s.classId], SIM_DT, limits.get(s.id));
       if (r.hitEdge && !edgeStops.has(s.id)) {
         edgeStops.add(s.id);
         addLog(next, `${s.name} hat den Kartenrand erreicht und stoppt.`, player.id);
@@ -98,8 +103,10 @@ export function executeMovement(state: GameState): MoveResult {
         const rel = Math.hypot(rvx, rvy);
         const dA = collisionDamage(sa, sb, rel);
         const dB = collisionDamage(sb, sa, rel);
-        applyStructureDamage(next, sa, dA);
-        applyStructureDamage(next, sb, dB);
+        applyCollisionLeak(sa, mb.x, mb.y, dA);
+        applyCollisionLeak(sb, ma.x, ma.y, dB);
+        applyStructureDamage(next, sa, dA, null, 'collision');
+        applyStructureDamage(next, sb, dB, null, 'collision');
         collisions.push({ t, a: sa.id, b: sb.id, x: (ma.x + mb.x) / 2, y: (ma.y + mb.y) / 2, damageA: dA, damageB: dB });
         addLog(next, `Kollision: ${sa.name} und ${sb.name}!`, player.id);
       }
@@ -118,25 +125,6 @@ export function executeMovement(state: GameState): MoveResult {
   updateEliminations(next);
   if (checkGameOver(next)) next.phase = 'gameOver';
   return { state: next, paths, collisions, edgeStops: [...edgeStops] };
-}
-
-/** Strukturschaden anwenden; fällt die Struktur auf 0, sinkt das Schiff. */
-export function applyStructureDamage(state: GameState, ship: ShipState, amount: number, by: PlayerId | null = null): void {
-  if (ship.sunk || amount <= 0) return;
-  ship.structure = Math.max(0, ship.structure - amount);
-  if (ship.structure <= 0) sinkShip(state, ship, by);
-}
-
-export function sinkShip(state: GameState, ship: ShipState, by: PlayerId | null): void {
-  if (ship.sunk) return;
-  ship.sunk = true;
-  ship.sunkRound = state.round;
-  ship.motion = { ...ship.motion, speed: 0 };
-  addLog(state, `${ship.name} ist gesunken!`);
-  if (by !== null && by !== ship.owner) {
-    const p = state.players.find((pl) => pl.id === by);
-    if (p) p.sunkTonnage += SHIP_CLASSES[ship.classId].displacement;
-  }
 }
 
 /** Markiert Spieler ohne schwimmende Schiffe als ausgeschieden. */
@@ -216,8 +204,14 @@ export function endTurn(state: GameState): { state: GameState; roundEnded: boole
 
 /**
  * Rundenende-Phase: Alles, was unabhängig von einzelnen Spielern über die Zeit wirkt
- * (Torpedos, Flugzeuge, Brände, Wassereinbruch). Wird in späteren Meilensteinen erweitert.
+ * (Brände, Wassereinbruch, Schadenskontrolle; ab Meilenstein 5/7 Torpedos und Flugzeuge).
  */
 export function resolveRoundEnd(state: GameState): void {
+  const logStart = state.log.length;
+  resolveDamage(state);
+  // Einträge dieser Phase kennzeichnen (für den Schadensbericht beim Zugbeginn).
+  // Das Log ist auf 200 Einträge begrenzt; markiert werden nur die neuen am Ende.
+  const added = Math.max(0, state.log.length - logStart);
+  for (let i = state.log.length - added; i < state.log.length; i++) state.log[i]!.roundEnd = true;
   state.round += 1;
 }
