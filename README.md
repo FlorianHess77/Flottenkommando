@@ -8,7 +8,7 @@ fürs iPhone. 2–4 Spieler spielen jeder gegen jeden an einem Gerät (Hot-Seat)
 
 ## Spielen
 
-Online (nach dem ersten erfolgreichen Deployment): `https://florianhess77.github.io/flottenkommando/`
+Online: `https://florianhess77.github.io/Flottenkommando/`
 
 ### Installation auf dem iPhone
 
