@@ -85,7 +85,8 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    nach dem Zug des letzten Spielers (vor der Übergabe): Die **Torpedokamera** schaltet sich
    automatisch ein, folgt den Torpedos langsam, knapp über dem Wasser mit Blick in Laufrichtung, und zeigt die Einschläge.
    Ohne Nebel des Krieges sieht man alle Läufe, auch Fehlläufe und noch laufende Torpedos; mit
-   Nebel alle Treffer und zusätzlich die eigenen Torpedos des Spielers am Gerät;
+   Nebel alle Treffer und zusätzlich die eigenen Torpedos des Spielers am Gerät. Torpedoläufe
+   werden nur hier gezeigt, nie ein zweites Mal zu Zugbeginn;
    danach folgen die Luftangriffe. **Überspringen ⏭** beendet sie sofort. Dann beginnt die nächste
    Runde.
    **U-Boote** haben in der Bewegungsplanung die Leiste **Tauchen**: Auftauchen,

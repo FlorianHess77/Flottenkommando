@@ -175,22 +175,7 @@ export class GameScreen implements Screen {
     this.setOverlay(el('div', { class: 'overlay opaque' }, card));
   }
 
-  /** Runde:Spieler, für die die eigenen Torpedoläufe schon gezeigt wurden */
-  private readonly ownRunsShown = new Set<string>();
-
   private beginTurn(): void {
-    // Nebel des Krieges: eigene Torpedos ohne Treffer zu Zugbeginn zeigen (nur der Besitzer sieht sie)
-    const key = `${this.state.round}:${this.me}`;
-    const fog = this.state.options.fogOfWar !== false;
-    if (fog && this.state.phase === 'move' && !this.ownRunsShown.has(key) &&
-      this.state.lastRoundEvents.some((e) => e.kind === 'torpedoRun' && e.owner === this.me && e.hit === null)) {
-      this.ownRunsShown.add(key);
-      this.setOverlay(null);
-      this.cutsceneViewer = this.me;
-      void this.playCutscene(this.state.lastRoundEvents, true).then(() => this.beginTurn());
-      return;
-    }
-    this.ownRunsShown.add(key);
     this.mode = 'plan';
     this.setOverlay(null);
     this.refreshImpactMarkers();
@@ -224,15 +209,14 @@ export class GameScreen implements Screen {
   /**
    * Eigene Zwischensequenz nach dem Rundenende (vor der Übergabe): Torpedoläufe mit
    * Torpedokamera, danach Luftangriffe. Bei Nebel des Krieges nur, was ohnehin alle
-   * merken (Treffer und Luftangriffe), damit niemand fremde Fehlschüsse sieht. Die eigenen
-   * Fehlläufe sieht jeder Spieler dann zu Beginn seines Zugs (`ownMisses`).
+   * merken (Treffer und Luftangriffe) und die eigenen Torpedos des Spielers am Gerät, damit
+   * niemand fremde Fehlschüsse sieht. Torpedoläufe erscheinen nur hier.
    */
-  private async playCutscene(events: RoundEvent[], ownMisses = false): Promise<void> {
+  private async playCutscene(events: RoundEvent[]): Promise<void> {
     const fog = this.state.options.fogOfWar !== false;
-    // ownMisses: zu Zugbeginn nur die eigenen Torpedoläufe ohne Treffer (Treffer zeigte schon das Rundenende)
-    const runs = events.filter((e): e is TorpedoRunEvent => e.kind === 'torpedoRun' &&
-      (ownMisses ? e.owner === this.cutsceneViewer && e.hit === null : !fog || e.hit !== null));
-    const flights = ownMisses ? [] : events.filter((e): e is FlightEvent => e.kind === 'flight' && (!fog || e.attack !== null));
+    // Mit Nebel: Treffer (bemerkt jeder) und alle eigenen Torpedos des Spielers am Gerät
+    const runs = events.filter((e): e is TorpedoRunEvent => e.kind === 'torpedoRun' && (!fog || e.hit !== null || e.owner === this.cutsceneViewer));
+    const flights = events.filter((e): e is FlightEvent => e.kind === 'flight' && (!fog || e.attack !== null));
     if (runs.length === 0 && flights.length === 0) return;
     this.mode = 'cutscene';
     this.cutsceneSkip = false;
@@ -247,7 +231,7 @@ export class GameScreen implements Screen {
     this.clearHud();
     this.toastBox.replaceChildren();
     this.world.clearPreviews();
-    this.status.replaceChildren(el('span', { text: `Rundenende ${this.state.round - 1}` }), el('span', { class: 'phase', text: ownMisses ? 'Deine Torpedos' : 'Torpedos und Flugzeuge' }));
+    this.status.replaceChildren(el('span', { text: `Rundenende ${this.state.round - 1}` }), el('span', { class: 'phase', text: 'Torpedos und Flugzeuge' }));
     this.action.replaceChildren(button('Überspringen ⏭', () => {
       this.cutsceneSkip = true;
       this.cutsceneCam = null;
@@ -267,7 +251,7 @@ export class GameScreen implements Screen {
       if (this.cutsceneSkip) { this.world.torpedoes.finishReplay(); break; }
       const len = Math.max(...g.map((r) => Math.hypot(r.toX - r.fromX, r.toY - r.fromY)));
       const duration = Math.min(12, Math.max(5, len / 220));
-      this.renderStatusCutscene(ownMisses ? 'Deine Torpedos (ohne Treffer)' : 'Torpedokamera');
+      this.renderStatusCutscene('Torpedokamera');
       this.cutsceneCam = { kind: 'torpedo', runs: g, t: 0, duration, x: 0, y: 0 };
       await this.world.torpedoes.playRuns(g, duration, (run) => this.torpedoImpact(run.toX, run.toY, run.hit));
       // Einschlag kurz zeigen
