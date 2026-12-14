@@ -83,7 +83,7 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    durch Lecks ein, die Schadenskontrolle löscht, dichtet ab, pumpt, flutet gegen und repariert
    und alle Torpedos laufen eine Minute weiter. Das zeigt eine **eigene Zwischensequenz** direkt
    nach dem Zug des letzten Spielers (vor der Übergabe): Die **Torpedokamera** schaltet sich
-   automatisch ein, folgt jedem Torpedofächer knapp über dem Wasser und zeigt die Einschläge.
+   automatisch ein, folgt den Torpedos langsam, knapp über dem Wasser mit Blick in Laufrichtung, und zeigt die Einschläge.
    Ohne Nebel des Krieges sieht man alle Läufe, auch Fehlläufe und noch laufende Torpedos; mit
    Nebel alle Treffer und zusätzlich die eigenen Torpedos des Spielers am Gerät;
    danach folgen die Luftangriffe. **Überspringen ⏭** beendet sie sofort. Dann beginnt die nächste

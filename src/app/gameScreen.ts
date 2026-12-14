@@ -266,7 +266,7 @@ export class GameScreen implements Screen {
     for (const g of shown) {
       if (this.cutsceneSkip) { this.world.torpedoes.finishReplay(); break; }
       const len = Math.max(...g.map((r) => Math.hypot(r.toX - r.fromX, r.toY - r.fromY)));
-      const duration = Math.min(5.5, Math.max(2.5, len / 600));
+      const duration = Math.min(12, Math.max(5, len / 220));
       this.renderStatusCutscene(ownMisses ? 'Deine Torpedos (ohne Treffer)' : 'Torpedokamera');
       this.cutsceneCam = { kind: 'torpedo', runs: g, t: 0, duration, x: 0, y: 0 };
       await this.world.torpedoes.playRuns(g, duration, (run) => this.torpedoImpact(run.toX, run.toY, run.hit));
@@ -302,7 +302,7 @@ export class GameScreen implements Screen {
     | { kind: 'air'; flight: FlightEvent; t: number; duration: number; x: number; y: number }
     | null = null;
 
-  /** Torpedokamera: tief hinter den laufenden Torpedos, am Ende Blick auf den Einschlag. */
+  /** Torpedokamera: tief hinter den laufenden Torpedos mit Blick in Laufrichtung. */
   private updateCutsceneCamera(dt: number): void {
     const c = this.cutsceneCam;
     if (!c) return;
@@ -314,9 +314,12 @@ export class GameScreen implements Screen {
       for (const r of c.runs) { x += r.fromX + (r.toX - r.fromX) * f; y += r.fromY + (r.toY - r.fromY) * f; }
       x /= c.runs.length; y /= c.runs.length;
       const spread = Math.max(...c.runs.map((r) => Math.hypot(r.fromX + (r.toX - r.fromX) * f - x, r.fromY + (r.toY - r.fromY) * f - y)));
-      const dist = Math.max(180, spread * 2.2 + 140);
-      this.engine.rig.setTarget(new THREE.Vector3(x, 0, -y), true);
-      this.engine.rig.setView(-lead.heading + Math.PI + 0.25, 0.2 + 0.08 * f, dist, c.t < dt * 1.5);
+      // Hinter den Torpedos, knapp über dem Wasser, Blick in Laufrichtung (etwas voraus)
+      const h = lead.heading;
+      const ahead = 120 + spread * 0.5;
+      const dist = Math.max(110, spread * 1.6 + 90);
+      this.engine.rig.setTarget(new THREE.Vector3(x + Math.sin(h) * ahead, 0, -(y + Math.cos(h) * ahead)), true);
+      this.engine.rig.setView(-h + 0.12, 0.1 + 0.06 * f, dist + ahead, c.t < dt * 1.5);
     } else {
       const a = c.flight.attack;
       const p = a ? { x: a.x, y: a.y } : { x: c.flight.path[0]![0], y: c.flight.path[0]![1] };
