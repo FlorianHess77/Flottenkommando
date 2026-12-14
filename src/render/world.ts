@@ -312,6 +312,14 @@ export class WorldView {
   }
 
   /** Startet das zurückgehaltene Sinken (bzw. alle, ohne Argument). */
+  /** Schiffe, die gerade sinken oder deren Sinken noch zurückgehalten wird (für das Finale). */
+  sinkingShips(): string[] {
+    // Zuerst noch zurückgehaltene, dann die zuletzt begonnenen
+    const running = [...this.entries].filter(([id, e]) => e.sinking !== null && e.sinking < 90 && e.view.model.root.visible && !this.deferredSink.has(id))
+      .sort((a, b) => a[1].sinking! - b[1].sinking!).map(([id]) => id);
+    return [...this.deferredSink, ...running];
+  }
+
   releaseSinking(id?: string): void {
     const ids = id === undefined ? [...this.deferredSink] : [id];
     for (const i of ids) {

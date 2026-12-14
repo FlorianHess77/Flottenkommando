@@ -53,7 +53,7 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    Alternativ aufs Wasser tippen: Das Schiff steuert dann diesen Kurs an, und die Pfeile
    verstellen den Kurs um 1° bzw. 10°. **Ruder** schaltet zurück auf feste Ruderlage. Die **gelbe Linie** zeigt den Weg der nächsten Minute
    inklusive Beschleunigung und Wendekreis, die gestrichelte Linie die Minute danach.
-4. **Ausführen ▶:** Alle eigenen Schiffe fahren gleichzeitig. Die Animation dauert etwa 9 Sekunden
+4. **Ausführen ▶:** Alle eigenen Schiffe fahren gleichzeitig. Die Animation dauert etwa 5 Sekunden
    und lässt sich überspringen. Bei Kollisionen erhalten beide Schiffe Schaden.
 5. **Feuer:** Rechts eine Waffengruppe wählen (Haupt-/Mittelartillerie) und die Munition
    (**AP** = Panzergranate, **HE** = Sprenggranate). Unten **Seite** (Richtung, ±1° / ±0,1°) und
@@ -118,12 +118,14 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    Rundenendes. **Flak:** Alle Schiffe schießen automatisch auf gegnerische Flugzeuge in 1,8 km
    Umkreis, beim Angriffsanflug besonders stark. Begleitschiffe schützen also ihren Verband.
 11. **Sieg:** Es gewinnt, wer als Letzter schwimmende Schiffe hat. Mit Rundenlimit gewinnt nach der
-   letzten Runde die meiste versenkte Tonnage (bei Gleichstand die meiste verbliebene).
+   letzten Runde die meiste versenkte Tonnage (bei Gleichstand die meiste verbliebene). Sinkt
+   zum Schluss noch ein Schiff, zeigt die Kamera erst in Ruhe den Untergang (langsame Fahrt um das
+   Wrack); **Fertig ✓** führt dann zum Ergebnis.
 12. **Video-Rückblick:** Am Ende zeigt **▶ Video-Rückblick** die ganze Schlacht ohne Pausen: Alle
-   Züge einer Runde laufen gleichzeitig (6 s je Runde), dann Salven, Torpedos und Flugzeuge,
+   Züge einer Runde laufen gleichzeitig (10 s je Runde), dann Salven, Torpedos und Flugzeuge,
    versenkte Schiffe gehen unter. Die Kamera wechselt zwischen Übersicht, mitfahrender Kamera und
    Nahaufnahmen von Salven und Versenkungen; Wischen übernimmt sie von Hand, **Auto-Kamera**
-   gibt sie zurück. Tempo 1× / 2× / 4×, Pause, Spulen durch Tippen auf den Fortschrittsbalken.
+   gibt sie zurück. Tempo ½× / 1× / 2× / 4×, Pause, Spulen durch Tippen auf den Fortschrittsbalken.
    **Als Video speichern** nimmt den Rückblick von vorn als WebM-Video auf und bietet es zum
    Teilen an (bzw. lädt es herunter).
 
@@ -141,7 +143,8 @@ kommt dann der Übergabebildschirm.
 | Tippen auf eigenes Schiff | Schiff auswählen |
 | Tippen aufs Wasser (Planung) | Zielkurs auf diesen Punkt |
 | Doppeltipp auf ein Schiff | Kamera fokussiert das Schiff |
-| **🔭 Fernglas** (Feuerphase) | Blick von der Brücke in Zielrichtung: wischen schwenkt (die Geschütze bzw. Torpedorohre folgen), zwei Finger / Mausrad zoomen (4–24×), Tippen auf ein Schiff zielt darauf |
+| **🔭 Fernglas** (Feuerphase) | Vergrößerter Blick von der Brücke: wischen schaut umher, zwei Finger / Mausrad zoomen (4–24×). Es richtet nichts aus – gezielt wird wie immer mit Seite/Höhe und der Linie; läuft die Linie aus dem Bild, folgt das Glas. Der Entfernungsmesser zeigt das Schiff im Fadenkreuz |
+| **⌖ Zum Schiff** | Erscheint oben mittig, wenn die Kamera weit herausgezoomt oder weggeschoben ist (auch in der Karte): zurück zum gewählten Schiff |
 | **Karte** | Übersichtskarte von oben (Norden oben, 1-km-Gitter) |
 | **☰** / Android-Zurück-Taste | Pausenmenü (Einstellungen, Hauptmenü) |
 
@@ -314,6 +317,11 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   per Strahl auf die echte Modelloberfläche gesetzt (Rumpf, Aufbauten oder Turm) und dreht mit dem
   Turm mit. Spuren sind Teil des Spielstands (höchstens 40 je Schiff) und erscheinen erst, wenn die
   Granate einschlägt.
+- **Einschlagseffekte** je nach Ergebnis: Durchschlag = großer Feuerball, Trümmer und schwarzer
+  Rauch; HE-Treffer = breiter Feuerball mit Rauch; Durchschuss = kleiner Blitz; Abpraller = Funken
+  ohne Feuer. Bomben- und Torpedotreffer zeigen zusätzlich einen Feuerball, ein Magazintreffer eine
+  zweite, große Explosion. Gleiche Schadenstexte am selben Ort werden zu „×n“ zusammengefasst,
+  statt sich zu stapeln.
 - Der Schadensbericht zeichnet das Schiff als SVG direkt aus der Schiffskonfiguration. Neue oder
   geänderte Klassen erscheinen dort also automatisch richtig.
 - Spielstände aus Meilenstein 2/3 werden beim Laden automatisch übernommen (ohne Schäden).
@@ -420,8 +428,10 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 - Schiffe sind zur Laufzeit erzeugte Low-Poly-Modelle mit Vertexfarben: ein Draw Call für den
   Rumpf, dazu je einer pro drehbarem Turm. Das hält die Last auch auf schwächeren
   Android-Geräten gering.
-- Detailstufe der Schiffe (rund 1.300 Dreiecke beim U-Boot bis 5.600 beim Schweren Kreuzer):
-  Rumpf mit Sprung, ausfallendem Steven, Back, Wasserpass, Bullaugen, Reling, Ankerklüsen;
+- Detailstufe der Schiffe (rund 1.300 Dreiecke beim U-Boot bis 8.000 beim Schweren Kreuzer):
+  Rumpf mit Sprung, ausfallendem Steven, Back, Wasserpass, Bullaugen, Reling, Ankerklüsen und
+  -ketten, Panzergürtel (Kreuzer, Schlachtschiff); Deck mit Plankennähten, Pollern, Pilzlüftern
+  und Luken (nur auf freien Flächen); Rettungsflöße an den Deckshäusern;
   Aufbauten mit Fensterbändern, Brückennocken und Feuerleitständen; schräg gestellte ovale
   Schornsteine mit Kappe und Spielerfarbband; Dreibeinmasten mit Rah, Krähennest und Radar;
   Flak, Beiboote, Kräne, Bordflugzeuge mit Katapult, Scheinwerfer; Türme mit Barbette,
@@ -429,6 +439,10 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   Hangaröffnungen, Decksmarkierungen, Aufzügen, Insel und abgestellten Flugzeugen. Die unteren
   Teile senkrechter Flächen werden leicht abgedunkelt (einfache Umgebungsverdeckung in den
   Vertexfarben), das gibt Tiefe ohne Schatten.
+- **Nichts schwebt:** Beim Bau des Modells tastet ein Strahl unter jedem Turm, jeder Flak und
+  jedem Scheinwerfer nach unten bis zum Deck oder Aufbau. Türme bekommen eine Barbette bis dorthin
+  (hohe mit Panzerring), kleine Lücken werden mit einem Sockel geschlossen, Flak über großer Höhe
+  steht auf einer Wanne mit Konsole und Stütze, beim Träger als Seitenbalkon.
 - Fernglas: eigene Kamerastellung in Augenhöhe der Brücke (Zerstörer 13 m bis Schlachtschiff
   30 m), Sichtfeld 50°/Zoom. Das eigene Schiff wird dabei ausgeblendet, damit die Aufbauten nicht
   im Bild stehen. Die Strichplatte ist in Strich (1/1000 rad) geteilt; damit lassen sich Ziele
@@ -449,7 +463,7 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
     kompiliert und gezeichnet. Die erste Salve ruckelt dadurch nicht mehr (Spitze 27 ms → 6 ms).
   - `cloneState` teilt abgeschlossene Runden des Schlachtverlaufs und die (unveränderlichen)
     Treffereinträge, statt sie tief zu kopieren. Jede Zieländerung – auch jedes Wischen im
-    Fernglas – erzeugt einen neuen Spielstand; im späten 4-Spieler-Gefecht sinkt das von 4,2 ms
+    Fernglas-Zielen – erzeugt einen neuen Spielstand; im späten 4-Spieler-Gefecht sinkt das von 4,2 ms
     auf 0,3 ms.
   - Die Spiellogik braucht pro Bild 0,2–0,5 ms; Partie → Menü → Testfahrt hinterlässt keine
     Geometrien oder Objekte (kein Speicherleck).

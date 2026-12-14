@@ -105,7 +105,7 @@ export function attachDecal(body: THREE.Object3D, hole: HoleMark, beam: number):
   mesh.quaternion.setFromUnitVectors(Z, localNormal);
   mesh.rotateZ(hash(hole.x + hole.z * 5) * Math.PI * 2);
   mesh.position.copy(localPoint).addScaledVector(localNormal, 0.06);
-  const s = hole.r * (hole.pen ? 2.4 : 2.0);
+  const s = hole.r * (hole.pen ? 3.2 : 2.8);
   mesh.scale.set(s, s, 1);
   mesh.renderOrder = 3;
   // Platzhalter: bestimmt Lage und Größe, wird aber nicht selbst gezeichnet (siehe rebuildBatch)

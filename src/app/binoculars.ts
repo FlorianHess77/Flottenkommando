@@ -54,7 +54,7 @@ export class Binoculars {
     this.reticle = svg('g', { class: 'scope-reticle' });
     this.svgEl.append(this.vignette, this.reticle);
     this.overlay = el('div', { class: 'scope-overlay' }, this.svgEl, this.topText, this.rangeText,
-      el('div', { class: 'scope-help', text: 'Wischen: schwenken · Zwei Finger / Mausrad: Zoom · Schiff antippen: Ziel' }));
+      el('div', { class: 'scope-help', text: 'Wischen: umsehen · Zwei Finger / Mausrad: Zoom · Zielen wie gewohnt mit der Linie' }));
     parent.prepend(this.overlay);
     this.placeEye(ship);
     engine.rig.scope = { eye: this.eye.clone(), bearing, pitch: -0.002, zoom: 8, shownZoom: 8 };
@@ -71,6 +71,14 @@ export class Binoculars {
     // Gleichwertige Winkel nicht springen lassen (wrapAngle)
     const d = Math.atan2(Math.sin(b - s.bearing), Math.cos(b - s.bearing));
     if (Math.abs(d) > 1e-7) s.bearing += d;
+  }
+
+  /** Glas nur nachführen, wenn die Peilung `b` (Ziellinie) den sichtbaren Bereich verlässt. */
+  keepInView(b: number): void {
+    const s = this.engine.rig.scope;
+    if (!s) return;
+    const d = Math.atan2(Math.sin(b - s.bearing), Math.cos(b - s.bearing));
+    if (Math.abs(d) > this.engine.rig.scopeHorizontalFov * 0.35) this.setBearing(b);
   }
 
   setShip(ship: ShipState): void {

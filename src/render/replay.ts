@@ -11,7 +11,8 @@ import { PathRibbon } from './pathRibbon';
 import { MAX_PLANES, placeFormation, planeGeo, samplePolyline } from './aircraft';
 
 /** Echtzeit-Sekunden je Spielrunde im Rückblick (bei Tempo 1×). */
-export const REPLAY_ROUND_SECONDS = 6;
+/** Dauer einer Runde im Rückblick bei 1× (s). */
+export const REPLAY_ROUND_SECONDS = 10;
 const INTRO = 1.5;
 const OUTRO = 4;
 
@@ -256,7 +257,7 @@ export class ReplayPlayer {
         s.done = true;
         this.engine.scene.remove(s.mesh);
         const p = toWorld(s.x1, s.y1, new THREE.Vector3());
-        if (s.hit) this.effects.explosion(p.clone().setY(6), 4 + s.caliber / 40, s.caliber >= 280);
+        if (s.hit) this.effects.shellHit(p.clone().setY(6), s.caliber, 'penetration');
         else this.effects.splash(p, s.caliber);
         continue;
       }

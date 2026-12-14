@@ -50,6 +50,7 @@ const CANVAS = 0xb9b29c;
 const BOAT = 0xd9d6cc;
 const RAIL = 0xc4c9cc;
 const PLANE = 0x56626c;
+const RAFT = 0xc9a55a;
 
 let sharedMaterial: THREE.MeshLambertMaterial | null = null;
 export function shipMaterial(): THREE.MeshLambertMaterial {
@@ -101,6 +102,22 @@ interface Ctx {
   deckH: number;
   style: HullStyle;
   funnelTops: THREE.Vector3[];
+  /** Teile, die auf das Darunterliegende „gestellt“ werden (Sockel bis zur Fläche darunter). */
+  ground: GroundReq[];
+  /** Grundrisse der Aufbauten (für die Platzierung von Decksausrüstung) */
+  boxes: { x: number; z: number; hw: number; hl: number }[];
+}
+
+interface GroundReq {
+  x: number;
+  /** Unterkante des Teils */
+  y: number;
+  z: number;
+  /** Radius des Sockels */
+  r: number;
+  color: number;
+  /** Eigene Dreiecke [von, bis) – werden beim Abtasten ignoriert */
+  own?: [number, number];
 }
 
 /** z im Modell für einen Längsanteil (+0.5 = Bug). */
@@ -154,6 +171,7 @@ function buildHull(c: Ctx): void {
     };
   });
   const BT = 0.9; // Oberkante Wasserpass
+  const beltTop = spec.id === 'battleship' || spec.id === 'heavyCruiser' || spec.id === 'lightCruiser' ? Math.min(c.deckH * 0.5, 4.2) : 0;
   for (let i = 0; i < st.length - 1; i++) {
     const a = st[i]!, b = st[i + 1]!;
     const step = Math.abs(a.z - b.z) < 0.1;
@@ -171,6 +189,19 @@ function buildHull(c: Ctx): void {
         { x: s * wAt(a, BT), y: BT, z: zAt(a, BT) }, { x: s * wAt(b, BT), y: BT, z: zAt(b, BT) },
         { x: s * b.ww, y: -0.6, z: b.z }, { x: s * a.ww, y: -0.6, z: a.z }, BOOT,
       );
+      // Panzergürtel mittschiffs (leicht vorstehend, mit Oberkante)
+      if (beltTop > 0 && a.t >= 0.22 && b.t <= 0.8) {
+        const o = 0.28;
+        g.quadF(
+          { x: s * (wAt(a, beltTop) + o), y: beltTop, z: zAt(a, beltTop) }, { x: s * (wAt(b, beltTop) + o), y: beltTop, z: zAt(b, beltTop) },
+          { x: s * (wAt(b, BT) + o), y: BT - 0.4, z: zAt(b, BT) }, { x: s * (wAt(a, BT) + o), y: BT - 0.4, z: zAt(a, BT) },
+          hullCol, 0.84, 0.84, 0.72, 0.72,
+        );
+        g.quad(
+          { x: s * wAt(a, beltTop), y: beltTop, z: zAt(a, beltTop) }, { x: s * wAt(b, beltTop), y: beltTop, z: zAt(b, beltTop) },
+          { x: s * (wAt(b, beltTop) + o), y: beltTop, z: zAt(b, beltTop) }, { x: s * (wAt(a, beltTop) + o), y: beltTop, z: zAt(a, beltTop) }, shade(hullCol, 1.15),
+        );
+      }
       // Unterwasserschiff: Kimm und Kiel
       const ya = a.bot * 0.62, yb = b.bot * 0.62;
       g.quad({ x: s * a.ww, y: -0.6, z: a.z }, { x: s * b.ww, y: -0.6, z: b.z }, { x: s * b.ww * 0.93, y: yb, z: b.z }, { x: s * a.ww * 0.93, y: ya, z: a.z }, BOTTOM);
@@ -223,7 +254,51 @@ function buildHull(c: Ctx): void {
   g.quad({ x: 0, y: s0.top + 6, z: s0.zd - 0.6 }, { x: 0, y: s0.top + 6, z: s0.zd - 0.6 + fl * 1.5 }, { x: 0, y: s0.top + 6 - fl, z: s0.zd - 0.5 + fl * 1.5 }, { x: 0, y: s0.top + 6 - fl, z: s0.zd - 0.5 }, c.color);
   // Ankerspill auf der Back
   const fxW = 0.4;
-  for (const s of [-1, 1]) g.cylinder(s * B * 0.08, deckTop(c, fxW) + 0.4, Z(c, fxW), 0.6, 0.5, 0.8, 8, DARK);
+  for (const s of [-1, 1]) {
+    g.cylinder(s * B * 0.08, deckTop(c, fxW) + 0.4, Z(c, fxW), 0.6, 0.5, 0.8, 8, DARK);
+    // Ankerkette vom Spill zur Klüse
+    g.rod({ x: s * B * 0.08, y: deckTop(c, fxW) + 0.12, z: Z(c, fxW) }, { x: s * (xA - 0.6), y: deckTop(c, fxA) + 0.1, z: Z(c, fxA) }, 0.14, 0.14, 4, BLACK, false);
+  }
+}
+
+/** Decksausrüstung: Plankennähte, Poller, Lüfter und Luken – nur auf freien Flächen. */
+function deckFittings(c: Ctx): void {
+  const { g, L, spec } = c;
+  const free = (x: number, z: number, r: number): boolean =>
+    !c.ground.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + r + 0.4) &&
+    !c.boxes.some((b) => Math.abs(x - b.x) < b.hw + r + 0.2 && Math.abs(z - b.z) < b.hl + r + 0.2);
+  // Plankennähte längs (folgen Sprung und Back)
+  const seam = shade(c.nation.deck, 0.8);
+  const N = 30;
+  for (const k of [-0.62, -0.31, 0.31, 0.62]) {
+    for (let i = 1; i < N - 1; i++) {
+      const fa = i / N - 0.5, fb = (i + 1) / N - 0.5;
+      const ya = deckTop(c, fa) + 0.03, yb = deckTop(c, fb) + 0.03;
+      if (Math.abs(ya - yb) > 0.5) continue;
+      const xa = k * deckHalfWidth(c, fa), xb = k * deckHalfWidth(c, fb);
+      g.quad({ x: xa - 0.07, y: ya, z: Z(c, fa) }, { x: xa + 0.07, y: ya, z: Z(c, fa) }, { x: xb + 0.07, y: yb, z: Z(c, fb) }, { x: xb - 0.07, y: yb, z: Z(c, fb) }, seam);
+    }
+  }
+  const s0 = Math.max(0.25, spec.beam / 60);
+  for (const fx of [0.4, 0.3, 0.12, -0.12, -0.3, -0.42]) {
+    const y = deckTop(c, fx);
+    const xw = deckHalfWidth(c, fx);
+    for (const s of [-1, 1]) {
+      // Pollerpaar an der Bordkante
+      const xp = s * (xw - 0.9 - s0 * 2);
+      if (xw > 2 && free(xp, Z(c, fx), 1.2)) {
+        for (const d of [-0.7, 0.7]) g.cylinder(xp, y + 0.35, Z(c, fx) + d, s0, s0, 0.7, 6, DARK, 1, 0, BLACK);
+      }
+      // Pilzlüfter weiter innen
+      const xv = s * xw * 0.5, zv = Z(c, fx) + L * 0.02;
+      if (free(xv, zv, 1)) {
+        g.cylinder(xv, y + 0.6, zv, 0.32 + s0 * 0.6, 0.3 + s0 * 0.6, 1.2, 8, shade(c.sup, 0.9));
+        g.cylinder(xv, y + 1.3, zv, 0.6 + s0, 0.45 + s0, 0.3, 8, shade(c.sup, 0.8));
+      }
+    }
+    // Luke auf der Mittellinie
+    if (free(0, Z(c, fx) - L * 0.015, 1.4)) g.box(0, y + 0.08, Z(c, fx) - L * 0.015, 1.6 + s0 * 2, 0.16, 1.4 + s0 * 2, shade(c.nation.deck, 0.55));
+  }
 }
 
 /** U-Boot-Rumpf: Druckkörper mit rundem Querschnitt, flaches Oberdeck. */
@@ -284,10 +359,22 @@ function buildSubHull(c: Ctx): void {
 // Bausteine
 
 /** Aufbaublock; gibt die Oberkante zurück. */
-function block(c: Ctx, fx: number, w: number, l: number, h: number, base: number, opts: { windows?: boolean; color?: number; x?: number; slope?: number } = {}): number {
+function block(c: Ctx, fx: number, w: number, l: number, h: number, base: number, opts: { windows?: boolean; color?: number; x?: number; slope?: number; rafts?: boolean } = {}): number {
   const col = opts.color ?? c.sup;
   const z = Z(c, fx);
   const x = opts.x ?? 0;
+  c.boxes.push({ x, z, hw: w / 2, hl: l / 2 });
+  if (opts.rafts && h > 2) {
+    // Rettungsflöße (Carley-Flöße) an den Seitenwänden
+    const n = Math.max(1, Math.floor(l / 9));
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < n; i++) {
+        const zz = z + (i - (n - 1) / 2) * Math.min(5, l / n);
+        c.g.box(x + s * (w / 2 + 0.2), base + h * 0.45, zz, 0.35, 0.8, 2.4, RAFT);
+        c.g.box(x + s * (w / 2 + 0.38), base + h * 0.45, zz, 0.05, 0.4, 1.8, shade(RAFT, 0.7));
+      }
+    }
+  }
   const slope = opts.slope ?? 0.04;
   c.g.frustum(x, base + h / 2, z, w, l, w * (1 - slope), l * (1 - slope * 1.5), h, col, 0, shade(c.nation.deck, 0.95), l * slope * 0.4);
   if (opts.windows) {
@@ -362,6 +449,8 @@ function pole(c: Ctx, fx: number, h: number, base: number, x = 0): void {
 /** Flakgeschütz (Zwilling/Vierling) mit Schild, Rohre schräg nach oben. */
 function aa(c: Ctx, x: number, y: number, z: number, dir: number, n = 2, size = 1): void {
   const g = c.g;
+  const req: GroundReq = { x, y, z, r: 0.95 * size, color: shade(c.sup, 0.8), own: [g.triangleCount, 0] };
+  c.ground.push(req);
   g.cylinder(x, y + 0.3 * size, z, 1.1 * size, 1.1 * size, 0.6 * size, 8, shade(c.sup, 0.85));
   const dx = Math.sin(dir), dz = -Math.cos(dir);
   g.frustum(x, y + 1.0 * size, z, 1.6 * size, 1.4 * size, 1.4 * size, 1.0 * size, 0.9 * size, shade(c.sup, 1.0), -dir);
@@ -372,11 +461,13 @@ function aa(c: Ctx, x: number, y: number, z: number, dir: number, n = 2, size = 
     const len = 3.2 * size;
     g.rod({ x: sx, y: sy, z: sz }, { x: sx + dx * len * 0.8, y: sy + len * 0.55, z: sz + dz * len * 0.8 }, 0.11 * size, 0.08 * size, 4, DARK, false);
   }
+  req.own![1] = g.triangleCount;
 }
 
 /** Beiboot (Kutter) mit Persenning, auf Bootsklampen. */
 function boat(c: Ctx, x: number, y: number, z: number, len: number): void {
   const w = len * 0.28;
+  c.boxes.push({ x, z, hw: w / 2, hl: len / 2 });
   c.g.frustum(x, y + w * 0.3, z, w * 0.55, len * 0.8, w, len, w * 0.6, BOAT, 0, shade(CANVAS, 0.85));
   c.g.box(x, y + w * 0.62, z, w * 0.7, 0.12, len * 0.75, shade(CANVAS, 0.9));
   for (const s of [-0.3, 0.3]) c.g.box(x, y - 0.1, z + s * len, w * 0.8, 0.4, 0.3, DARK);
@@ -384,6 +475,7 @@ function boat(c: Ctx, x: number, y: number, z: number, len: number): void {
 
 /** Bordkran: Säule und Ausleger. */
 function crane(c: Ctx, x: number, y: number, z: number, h: number, dir: number): void {
+  c.boxes.push({ x, z, hw: 1, hl: 1 });
   c.g.rod({ x, y, z }, { x, y: y + h, z }, 0.5, 0.4, 6, DARK);
   const l = h * 1.3;
   c.g.rod({ x, y: y + h * 0.35, z }, { x: x + Math.sin(dir) * l, y: y + h * 1.05, z: z - Math.cos(dir) * l }, 0.3, 0.2, 4, DARK);
@@ -404,6 +496,7 @@ function plane(c: Ctx, x: number, y: number, z: number, dir: number, size: numbe
 
 /** Flugzeugkatapult mit Bordflugzeug. */
 function catapult(c: Ctx, x: number, y: number, z: number, dir: number, len: number): void {
+  c.boxes.push({ x, z, hw: Math.abs(Math.sin(dir)) * len * 0.6 + 1.5, hl: Math.abs(Math.cos(dir)) * len * 0.6 + 1.5 });
   c.g.cylinder(x, y + 0.4, z, 1.4, 1.4, 0.8, 8, DARK);
   c.g.box(x + Math.sin(dir) * len * 0.1, y + 1.0, z - Math.cos(dir) * len * 0.1, 0.9, 0.7, len, METAL, -dir);
   plane(c, x + Math.sin(dir) * len * 0.15, y + 1.4, z - Math.cos(dir) * len * 0.15, dir, 0.9, true);
@@ -418,8 +511,10 @@ function breakwater(c: Ctx, fx: number, width: number): void {
 
 /** Suchscheinwerfer auf Plattform. */
 function searchlight(c: Ctx, x: number, y: number, z: number): void {
+  const start = c.g.triangleCount;
   c.g.cylinder(x, y + 0.15, z, 1.1, 1.1, 0.3, 8, shade(c.sup, 0.9));
   c.g.cylinder(x, y + 0.8, z, 0.5, 0.55, 1.0, 8, DARK, 1, 0, 0xe8e4c8);
+  c.ground.push({ x, y, z, r: 0.9, color: shade(c.sup, 0.85), own: [start, c.g.triangleCount] });
 }
 
 // ---------------------------------------------------------------------------
@@ -437,7 +532,7 @@ function destroyerTop(c: Ctx): void {
   tripod(c, 0.135, 13, d0 + 2.6);
   // Schornsteine und Mittschiffshaus
   const dm = deckTop(c, 0);
-  block(c, -0.015, B * 0.34, L * 0.15, 2.0, dm);
+  block(c, -0.015, B * 0.34, L * 0.15, 2.0, dm, { rafts: true });
   funnel(c, 0.04, 1.4, 6.5, dm + 2, { rake: 0.14 });
   funnel(c, -0.115, 1.35, 6, dm + 0.8, { rake: 0.14 });
   // Beiboote neben dem vorderen Schornstein
@@ -463,7 +558,7 @@ function lightCruiserTop(c: Ctx): void {
   tripod(c, 0.115, 20, d0 + 3.4);
   // Mittschiffs: Deckshaus, zwei Schornsteine, Katapult, Kräne
   const dm = deckTop(c, -0.02);
-  const ym = block(c, -0.02, B * 0.5, L * 0.18, 3.2, dm);
+  const ym = block(c, -0.02, B * 0.5, L * 0.18, 3.2, dm, { rafts: true });
   funnel(c, 0.04, 2.1, 8.5, ym, { rake: 0.1 });
   funnel(c, -0.07, 2.1, 8, ym, { rake: 0.1 });
   for (const s of [-1, 1]) {
@@ -478,7 +573,7 @@ function lightCruiserTop(c: Ctx): void {
   crane(c, B * 0.28, dc, Z(c, -0.14), 7, Math.PI * 0.25);
   // Achterer Leitstand und Großmast
   const da = deckTop(c, -0.2);
-  let ya = block(c, -0.2, B * 0.42, L * 0.06, 3.2, da);
+  let ya = block(c, -0.2, B * 0.42, L * 0.06, 3.2, da, { rafts: true });
   ya = block(c, -0.2, B * 0.3, L * 0.04, 2.2, ya, { windows: true });
   director(c, 0, ya, Z(c, -0.2), 1.8);
   pole(c, -0.185, 15, ya);
@@ -497,7 +592,7 @@ function heavyCruiserTop(c: Ctx): void {
   tripod(c, 0.09, 23, d0 + 4);
   // Großer Schornstein (zusammengezogen)
   const dm = deckTop(c, -0.01);
-  const ym = block(c, -0.03, B * 0.5, L * 0.2, 3.4, dm);
+  const ym = block(c, -0.03, B * 0.5, L * 0.2, 3.4, dm, { rafts: true });
   funnel(c, -0.01, 2.7, 9.5, ym, { rake: 0.08, oval: 1.75 });
   for (const s of [-1, 1]) {
     aa(c, s * B * 0.3, ym, Z(c, 0.06), s * Math.PI / 2, 2, 1.2);
@@ -525,7 +620,7 @@ function battleshipTop(c: Ctx): void {
   // Breites Deckshaus mittschiffs (Basis der Mittelartillerie)
   const yb = block(c, -0.025, B * 0.62, L * 0.33, 3.2, d0);
   // Turmartiger Brückenaufbau
-  let y = block(c, 0.11, B * 0.44, L * 0.085, 5, yb, { windows: true, slope: 0.06 });
+  let y = block(c, 0.11, B * 0.44, L * 0.085, 5, yb, { windows: true, slope: 0.06, rafts: true });
   y = block(c, 0.112, B * 0.37, L * 0.068, 4.2, y, { windows: true, slope: 0.08 });
   bridgeWings(c, 0.12, y - 0.6, B * 0.72, 3.6);
   y = block(c, 0.115, B * 0.3, L * 0.052, 3.6, y, { windows: true, slope: 0.1 });
@@ -540,7 +635,7 @@ function battleshipTop(c: Ctx): void {
   catapult(c, 0, yb, Z(c, -0.1), Math.PI / 2, 20);
   for (const s of [-1, 1]) crane(c, s * B * 0.26, yb, Z(c, -0.12), 10, s * Math.PI * 0.35);
   // Achterer Aufbau mit Leitstand und Großmast
-  let ya = block(c, -0.17, B * 0.38, L * 0.06, 4.5, yb, { windows: true });
+  let ya = block(c, -0.17, B * 0.38, L * 0.06, 4.5, yb, { windows: true, rafts: true });
   ya = block(c, -0.17, B * 0.26, L * 0.04, 3, ya, { windows: true });
   director(c, 0, ya, Z(c, -0.17), 2.6);
   tripod(c, -0.15, 20, yb + 4.5, { radar: true });
@@ -638,9 +733,7 @@ function gunTurret(spec: ShipClassSpec, mount: MountSpec, color: number): { geo:
     bb.tube(0, 0, -1.2, r, barrelLen, 8, DARK);
     return { geo: tb.build(), barrels: bb.build(), muzzle: new THREE.Vector3(0, 0, -1.2 - barrelLen), pivot: 1.3 };
   }
-  const width = Math.max(2.2, (cal / 1000) * 6 * mount.barrels + 2.2);
-  const len = width * 1.15;
-  const h = Math.max(1.6, cal / 120);
+  const { width, len, h } = gunDims(spec, mount);
   // Barbette
   tb.cylinder(0, h * 0.05, 0, width * 0.46, width * 0.46, h * 0.5, 16, shade(color, 0.78));
   // Turmhaus mit schräger Front und abgeschrägten Seiten
@@ -680,6 +773,72 @@ function torpedoMount(mount: MountSpec, color: number): THREE.BufferGeometry {
   return g.build();
 }
 
+/** Turmmaße, die Turm und Barbette gemeinsam nutzen. */
+function gunDims(spec: ShipClassSpec, mount: MountSpec): { width: number; len: number; h: number } {
+  const cal = (spec.weapons[mount.group] as GunSpec).caliber;
+  const width = Math.max(2.2, (cal / 1000) * 6 * mount.barrels + 2.2);
+  return { width, len: width * 1.15, h: Math.max(1.6, cal / 120) };
+}
+
+/** Grundfläche eines drehbaren Teils: Sockelradius und Unterkante relativ zum Drehpunkt. */
+function mountFootprint(spec: ShipClassSpec, mount: MountSpec): { r: number; bottom: number } {
+  if (mount.group === 'torpedo') return { r: 1.2, bottom: 0 };
+  const d = gunDims(spec, mount);
+  return { r: d.width * 0.46, bottom: -d.h * 0.2 };
+}
+
+/**
+ * Stellt Türme, Flak und Scheinwerfer auf das, was unter ihnen liegt: Ein Strahl nach unten
+ * findet Deck oder Aufbau, die Lücke wird mit Barbette bzw. Sockel geschlossen.
+ */
+function groundParts(c: Ctx): void {
+  if (!c.ground.length) return;
+  const probe = new THREE.Mesh(c.g.build(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  const ray = new THREE.Raycaster();
+  ray.far = 60;
+  const down = new THREE.Vector3(0, -1, 0);
+  const o = new THREE.Vector3();
+  const hitY = (x: number, y: number, z: number, own?: [number, number]): number | null => {
+    ray.set(o.set(x, y + 0.6, z), down);
+    for (const h of ray.intersectObject(probe, false)) {
+      const f = h.faceIndex ?? -1;
+      if (own && f >= own[0] && f < own[1]) continue;
+      return h.point.y;
+    }
+    return null;
+  };
+  for (const q of c.ground) {
+    // Mitte und vier Punkte am Rand: der höchste Treffer trägt (kein Einsinken in Aufbaukanten)
+    let top: number | null = null;
+    for (const [dx, dz] of [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6]] as const) {
+      const y = hitY(q.x + dx * q.r, q.y, q.z + dz * q.r, q.own);
+      if (y !== null && (top === null || y > top)) top = y;
+    }
+    const gap = top === null ? Infinity : q.y - top;
+    if (gap < 0.08) continue;
+    const seg = q.r > 2 ? 18 : 8;
+    if (q.r > 1.5 && gap < 20) {
+      // Barbette: leicht konisch, dunkler Abschlussring, bei hohen Barbetten ein Panzerring
+      const h = gap + 0.15;
+      c.g.cylinder(q.x, top! + h / 2 - 0.05, q.z, q.r * 1.06, q.r, h, seg, q.color);
+      c.g.cylinder(q.x, q.y - 0.06, q.z, q.r * 1.04, q.r * 1.04, 0.14, seg, shade(q.color, 0.7));
+      if (gap > 2.5) c.g.cylinder(q.x, top! + gap * 0.5, q.z, q.r * 1.08, q.r * 1.08, 0.3, seg, shade(q.color, 0.85));
+    } else if (gap < 1.2) {
+      c.g.cylinder(q.x, q.y - gap / 2, q.z, q.r * 1.05, q.r, gap + 0.1, seg, q.color);
+    } else {
+      // Plattform („Wanne“) mit Konsole; bei großer Höhe zusätzlich eine Stütze bis aufs Deck
+      c.g.cylinder(q.x, q.y - 0.3, q.z, q.r * 1.2, q.r * 1.2, 0.6, seg, q.color);
+      const cone = Math.min(gap - 0.6, 2.4);
+      c.g.cylinder(q.x, q.y - 0.6 - cone / 2, q.z, q.r * 0.25, q.r * 1.15, cone, seg, shade(q.color, 0.85));
+      if (top !== null && gap - 0.6 - cone > 0.05) {
+        c.g.rod({ x: q.x, y: top, z: q.z }, { x: q.x, y: q.y - 0.6 - cone + 0.1, z: q.z }, q.r * 0.3, q.r * 0.25, 6, shade(q.color, 0.8));
+      }
+    }
+  }
+  probe.geometry.dispose();
+  (probe.material as THREE.Material).dispose();
+}
+
 // ---------------------------------------------------------------------------
 
 export function buildShipModel(spec: ShipClassSpec, nation: NationSpec, playerColor: number): ShipModel {
@@ -692,7 +851,7 @@ export function buildShipModel(spec: ShipClassSpec, nation: NationSpec, playerCo
   const isSub = spec.id === 'submarine';
   const c: Ctx = {
     g, spec, nation, color: playerColor, L: spec.length, B: spec.beam, sup: nation.superstructure,
-    deckH: isCarrier ? 9 : spec.freeboard, style: HULL_STYLE[spec.id], funnelTops: [],
+    deckH: isCarrier ? 9 : spec.freeboard, style: HULL_STYLE[spec.id], funnelTops: [], ground: [], boxes: [],
   };
   if (isSub) buildSubHull(c);
   else buildHull(c);
@@ -709,6 +868,20 @@ export function buildShipModel(spec: ShipClassSpec, nation: NationSpec, playerCo
     }
   }
 
+  // Lage der drehbaren Teile; ihre Barbetten/Sockel gehören zum Rumpf
+  const placed = spec.mounts.map((mount) => {
+    if (mount.group === 'depthCharge' || (isSub && mount.group === 'torpedo')) return null; // U-Boot: Rohre im Rumpf
+    const deckHere = isSub ? spec.freeboard + 0.45 : isCarrier ? mount.z : deckTop(c, mount.x);
+    const pos = new THREE.Vector3(mount.y * spec.beam, Math.max(mount.z, deckHere), -mount.x * spec.length);
+    if (!isSub) {
+      const f = mountFootprint(spec, mount);
+      c.ground.push({ x: pos.x, y: pos.y + f.bottom, z: pos.z, r: f.r, color: shade(nation.superstructure, 0.72) });
+    }
+    return pos;
+  });
+  if (!isSub && !isCarrier) deckFittings(c);
+  groundParts(c);
+
   const hullMesh = new THREE.Mesh(g.build(), mat);
   body.add(hullMesh);
 
@@ -716,13 +889,12 @@ export function buildShipModel(spec: ShipClassSpec, nation: NationSpec, playerCo
   const turrets: TurretRig[] = [];
   const disposables: THREE.BufferGeometry[] = [hullMesh.geometry];
   spec.mounts.forEach((mount, mountIndex) => {
-    if (mount.group === 'depthCharge') return;
-    if (isSub && mount.group === 'torpedo') return; // Bug-/Heckrohre unsichtbar im Rumpf
+    const pos = placed[mountIndex];
+    if (!pos) return;
     const yaw = new THREE.Group();
     const pitch = new THREE.Group();
     yaw.add(pitch);
-    const deckHere = isSub ? spec.freeboard + 0.45 : isCarrier ? mount.z : deckTop(c, mount.x);
-    yaw.position.set(mount.y * spec.beam, Math.max(mount.z, deckHere), -mount.x * spec.length);
+    yaw.position.copy(pos);
     yaw.rotation.y = (-mount.facing * Math.PI) / 180;
     let muzzle = new THREE.Vector3(0, 0, -4);
     if (mount.group === 'torpedo') {

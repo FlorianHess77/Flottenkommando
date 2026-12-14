@@ -167,8 +167,9 @@ export class SalvoAnimation {
     if (r.hit) {
       const strong = r.hit.outcome === 'penetration';
       const magazine = r.hit.effects.includes('magazine');
-      const size = magazine ? 45 : 3 + r.caliber / 40 * (strong ? 1.6 : 0.8);
-      this.effects.explosion(pos, size, strong || magazine);
+      const o = r.hit.outcome;
+      this.effects.shellHit(pos, r.caliber, o === 'penetration' ? 'penetration' : o === 'heHit' ? 'he' : o === 'overpenetration' ? 'over' : 'blocked');
+      if (magazine) this.effects.explosion(pos, 45, true);
       if (magazine) this.effects.explosion(pos.clone().add(new THREE.Vector3(0, 25, 0)), 30, true);
       const style: FloatingTextStyle = strong || r.hit.outcome === 'heHit' ? 'good' : r.hit.outcome === 'overpenetration' ? 'neutral' : 'bad';
       this.effects.floatingText(pos.clone().add(new THREE.Vector3(0, 10, 0)), `${OUTCOME_LABEL[r.hit.outcome]} – ${ZONE_LABEL[r.hit.zone]}`, style);

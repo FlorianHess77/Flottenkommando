@@ -116,10 +116,11 @@ export class Engine {
     ];
     const objs: THREE.Object3D[] = mats.map((m) => new THREE.Mesh((m as THREE.MeshBasicMaterial).vertexColors ? colorGeo : geo, m));
     const inst = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ ...t }), 1);
+    const instOpaque = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ color: 0xffffff }), 1);
     const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1, 0, 0)]);
     const dashed = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({ ...t, dashSize: 1, gapSize: 1 }));
     dashed.computeLineDistances();
-    objs.push(inst,
+    objs.push(inst, instOpaque,
       new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0xffffff })),
       new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ ...t })),
       new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ color: 0xffffff })),

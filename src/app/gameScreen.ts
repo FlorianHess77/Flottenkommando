@@ -35,10 +35,10 @@ export interface GameScreenDeps {
   replay: (state: GameState) => void;
 }
 
-type UiMode = 'handover' | 'plan' | 'animating' | 'fire' | 'over' | 'cutscene';
+type UiMode = 'handover' | 'plan' | 'animating' | 'fire' | 'over' | 'cutscene' | 'finale';
 
 /** Dauer der Bewegungsanimation (Echtzeit) für eine Spielminute. */
-const MOVE_ANIM_SECONDS = 9;
+const MOVE_ANIM_SECONDS = 5;
 
 export function colorCss(hex: number): string {
   return `#${hex.toString(16).padStart(6, '0')}`;
@@ -63,7 +63,9 @@ export class GameScreen implements Screen {
   private readonly topRight: HTMLElement;
   private overlay: HTMLElement | null = null;
   private readonly tools = el('span', { class: 'row' });
-  private toastBox = el('div', { class: 'col', style: 'position:absolute;top:calc(var(--safe-t) + 56px);left:50%;transform:translateX(-50%);align-items:center;pointer-events:none' });
+  /** Erscheint, wenn die Kamera weit weg ist: zurück zum gewählten Schiff */
+  private readonly homeBtn = button('⌖ Zum Schiff', () => this.goHome(), 'small primary home-btn');
+  private toastBox = el('div', { class: 'col', style: 'position:absolute;top:calc(var(--safe-t) + 104px);left:50%;transform:translateX(-50%);align-items:center;pointer-events:none' });
   private saveTimer = 0;
   private firePanel: FirePanel | null = null;
   private pendingRoundSummary: LogEntry[] = [];
@@ -81,16 +83,17 @@ export class GameScreen implements Screen {
       this.tools,
       button('Karte', () => { this.firePanel?.closeScope(); this.engine.rig.toggleOverview(); }, 'small'),
       button('☰', () => this.openPauseMenu(), 'small'));
+    this.homeBtn.style.display = 'none';
     this.root.append(
       el('div', { class: 'hud-top-left' }, this.status),
-      this.left, this.right, this.action, this.bottom, this.topRight, this.toastBox);
+      this.homeBtn, this.left, this.right, this.action, this.bottom, this.topRight, this.toastBox);
     ui.append(this.root);
     engine.rig.onTap = (x, y) => this.handleTap(x, y);
     engine.rig.onDoubleTap = (x, y) => this.handleDoubleTap(x, y);
     engine.rig.onManualPan = null;
     this.applyWeather();
     engine.prewarm();
-    if (state.phase === 'gameOver') this.showGameOver();
+    if (state.phase === 'gameOver') this.showGameOver(true);
     else this.showHandover();
   }
 
@@ -322,7 +325,7 @@ export class GameScreen implements Screen {
     for (let i = 0; i < a.drops; i++) {
       const p = base.clone().add(new THREE.Vector3((Math.random() - 0.5) * len, 0, (Math.random() - 0.5) * len));
       window.setTimeout(() => {
-        if (i < a.hits) this.effects.explosion(p.clone().setY(f.type === 'diveBomber' ? 12 : 3), f.type === 'diveBomber' ? 16 : 13, true);
+        if (i < a.hits) { this.effects.explosion(p.clone().setY(f.type === 'diveBomber' ? 12 : 3), f.type === 'diveBomber' ? 16 : 13, true); this.effects.shellHit(p.clone().setY(f.type === 'diveBomber' ? 12 : 3), 300, 'he'); }
         this.effects.splash(p, f.type === 'diveBomber' ? 260 : 330);
       }, i * 160);
     }
@@ -345,6 +348,7 @@ export class GameScreen implements Screen {
     }
     const p = toWorld(x, y, new THREE.Vector3());
     this.effects.explosion(p.clone().setY(3), 14, true);
+    this.effects.shellHit(p.clone().setY(3), 381, 'he');
     this.effects.splash(p, 380);
     const ship = shipId ? this.state.ships.find((s) => s.id === shipId) : null;
     // Mehrere Treffer desselben Torpedofächers nur einmal melden
@@ -777,8 +781,48 @@ export class GameScreen implements Screen {
 
   // ---- Spielende -------------------------------------------------------------
 
-  private showGameOver(): void {
+  /** Schiff, dem die Kamera im Finale (Versinken vor dem Siegbildschirm) folgt */
+  private finaleShip: string | null = null;
+
+  /**
+   * Spielende: Zuerst das Versinken des zuletzt getroffenen Schiffs zeigen; „Fertig ✓“ führt
+   * zum Ergebnis. `direct` (geladener, schon beendeter Spielstand) überspringt das Finale.
+   */
+  private showGameOver(direct = false): void {
+    if (this.mode === 'finale' || this.mode === 'over') return;
+    const sinking = direct ? [] : this.world.sinkingShips();
+    if (sinking.length === 0) {
+      this.showResult();
+      return;
+    }
+    this.mode = 'finale';
+    this.firePanel?.dispose();
+    this.firePanel = null;
+    this.world.releaseSinking();
+    this.clearHud();
+    this.world.clearPreviews();
+    this.setOverlay(null);
+    const id = sinking[0]!;
+    this.finaleShip = id;
+    const ship = this.state.ships.find((x) => x.id === id);
+    const spec = ship ? SHIP_CLASSES[ship.classId] : null;
+    const pos = this.world.positionOf(id);
+    const rig = this.engine.rig;
+    if (rig.isOverview) rig.toggleOverview();
+    if (pos) {
+      rig.setTarget(pos);
+      rig.setView(rig.yaw, 0.2, Math.max(260, (spec?.length ?? 150) * 2.4));
+    }
+    rig.rate = 2.5;
+    const names = sinking.map((x) => this.state.ships.find((y) => y.id === x)?.name ?? 'Schiff');
+    this.renderStatus(`${names.join(', ')} ${names.length > 1 ? 'sinken' : 'sinkt'} …`);
+    this.action.replaceChildren(button('Fertig ✓', () => this.showResult(), 'primary big-action'));
+  }
+
+  private showResult(): void {
     this.mode = 'over';
+    this.finaleShip = null;
+    this.engine.rig.rate = 8;
     this.world.releaseSinking();
     this.clearHud();
     this.world.clearPreviews();
@@ -861,8 +905,42 @@ export class GameScreen implements Screen {
 
   private infoTimer = 0;
 
+  /** Kamera zurück zum gewählten Schiff (aus Karte oder weit herausgezoomt). */
+  private goHome(): void {
+    const rig = this.engine.rig;
+    if (rig.isOverview) rig.toggleOverview();
+    const ship = this.selectedShip();
+    const pos = ship ? this.world.positionOf(ship.id) : null;
+    if (ship && pos) rig.focus(pos, Math.max(450, SHIP_CLASSES[ship.classId].length * 3.2));
+  }
+
+  private homeTimer = 0;
+
+  private updateHomeButton(dt: number): void {
+    const rig = this.engine.rig;
+    const ship = this.mode === 'plan' || this.mode === 'fire' ? this.selectedShip() : null;
+    const pos = ship ? this.world.positionOf(ship.id) : null;
+    let show = false;
+    if (ship && pos && !rig.scope && !this.firePanel?.busy) {
+      const near = Math.max(450, SHIP_CLASSES[ship.classId].length * 3.2);
+      const off = Math.hypot(rig.target.x - pos.x, rig.target.z - pos.z);
+      show = rig.isOverview || rig.distance > near * 2.5 || off > Math.max(400, rig.distance * 0.6);
+    }
+    // Erst nach kurzer Zeit zeigen, damit er bei Kamerafahrten nicht aufblitzt
+    this.homeTimer = show ? this.homeTimer + dt : 0;
+    const want = show && this.homeTimer > 0.6 ? '' : 'none';
+    if (this.homeBtn.style.display !== want) this.homeBtn.style.display = want;
+  }
+
   update(dt: number): void {
-    this.world.update(dt, this.state, this.mode === 'handover' ? null : this.mode === 'cutscene' ? this.cutsceneViewer : this.me);
+    this.updateHomeButton(dt);
+    this.world.update(dt, this.state, this.mode === 'handover' || this.mode === 'finale' || this.mode === 'over' ? null : this.mode === 'cutscene' ? this.cutsceneViewer : this.me);
+    if (this.mode === 'finale' && this.finaleShip) {
+      // Langsam um das sinkende Schiff kreisen
+      const pos = this.world.positionOf(this.finaleShip);
+      if (pos) this.engine.rig.setTarget(pos.setY(0));
+      this.engine.rig.setView(this.engine.rig.yaw + dt * 0.08, 0.2);
+    }
     if (this.mode === 'cutscene') this.updateCutsceneCamera(dt);
     if (this.mode === 'animating' && this.selected) {
       const pos = this.world.positionOf(this.selected);

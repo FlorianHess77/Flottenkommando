@@ -861,3 +861,12 @@ body:not([data-screen='menu']) .platform-buttons {
     min-height: 34px;
   }
 }
+
+/* Knopf „Zum Schiff“ oben mittig, sobald die Kamera weit weg ist */
+.home-btn {
+  position: absolute;
+  top: calc(var(--safe-t) + 56px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+}

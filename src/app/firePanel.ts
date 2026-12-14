@@ -89,6 +89,11 @@ export class FirePanel {
     this.render();
   }
 
+  /** Salve fliegt gerade (Kamera gehört der Granate) */
+  get busy(): boolean {
+    return this.salvo !== null;
+  }
+
   private ship(): ShipState | null {
     const s = this.d.getState().ships.find((x) => x.id === this.d.selected());
     return s && !s.sunk ? s : null;
@@ -303,7 +308,7 @@ export class FirePanel {
     const st = torpedoStatus(ship, aim.bearing)!;
     const count = Math.max(1, Math.min(aim.count, Math.max(1, st.tubesReady), Math.max(1, st.ammo)));
     this.torpEls.bearing.textContent = `${bearingText(aim.bearing)}°`;
-    this.scope?.setBearing(aim.bearing);
+    this.scope?.keepInView(aim.bearing);
     this.torpEls.spread.textContent = `${Math.round(aim.spread / DEG)}°`;
     this.torpEls.count.textContent = `${count}×`;
     this.torpEls.status.textContent = ws0(ship) ? 'Abgefeuert – laufen im Rundenende.' : st.blocked ?? `${st.tubesReady}/${st.tubesTotal} Rohre schwenkbar`;
@@ -488,10 +493,9 @@ export class FirePanel {
     this.valueEls.range.replaceChildren(...lines.map((l) => el('div', { text: l })));
     // Richtungslinie mit fester Länge – unabhängig von Geschütz und Rohrerhöhung
     const len = AIM_LINE_LENGTH;
-    if (this.scope) {
-      this.scope.setBearing(aim.bearing);
-      this.d.world.setAimLine(null, 0, 0, 0);
-    } else this.d.world.setAimLine({ x: ship.motion.x, y: ship.motion.y }, aim.bearing, len, len);
+    // Auch im Fernglas wird mit der Linie gezielt; das Glas folgt nur, wenn sie aus dem Bild läuft
+    this.scope?.keepInView(aim.bearing);
+    this.d.world.setAimLine({ x: ship.motion.x, y: ship.motion.y }, aim.bearing, len, len);
     this.d.world.setCrosshair(assist ? this.predictImpact(ship, gun, aim) : null);
   }
 
@@ -675,22 +679,8 @@ export class FirePanel {
       if (!ship) return;
       this.d.hint('binoculars');
       this.scope = new Binoculars(this.d.engine, this.d.world, ship, this.scopeBearing(ship), this.d.hudRoot);
-      this.d.engine.rig.onScopeTurn = (b) => this.scopeTurn(b);
     }
     this.render();
-  }
-
-  /** Fernglas geschwenkt: Geschütze bzw. Torpedorohre folgen der Peilung. */
-  private scopeTurn(b: number): void {
-    if (this.salvo) return;
-    const ship = this.ship();
-    if (!ship) return;
-    if (this.special === 'torpedo') {
-      if (!ws0(ship)) this.changeTorpedo({ bearing: wrapAngle(b) });
-    } else if (!this.special && this.aim()) {
-      this.target = null;
-      this.changeAim({ bearing: wrapAngle(b) });
-    }
   }
 
   /** Fernglas schließen (z. B. für die Kartenansicht). */

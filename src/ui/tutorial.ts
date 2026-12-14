@@ -25,7 +25,7 @@ const PAGES: Page[] = [
   { title: 'Feuern', lines: [
     'Nach der Bewegung kommt die Feuerphase: Richtung und Rohrerhöhung einstellen, Munition wählen (AP gegen Panzer, HE für Brände) und „FEUER“.',
     'Die Granaten fliegen ballistisch – Wind, Entfernung und Seegang streuen. Einschläge bleiben als Markierung stehen, damit du dich einschießen kannst.',
-    '„🔭 Fernglas“ zeigt den Blick von der Brücke: wischen schwenkt die Geschütze mit, zwei Finger zoomen, der Entfernungsmesser zeigt die Distanz zum Schiff im Fadenkreuz.',
+    '„🔭 Fernglas“ vergrößert den Blick von der Brücke (wischen schaut umher, zwei Finger zoomen). Gezielt wird weiter mit der Linie; der Entfernungsmesser zeigt die Distanz zum Schiff im Fadenkreuz.',
     'Treffer verursachen Schäden an Türmen, Maschine, Ruder; Brände und Lecks wirken im Rundenende weiter.',
   ] },
   { title: 'Torpedos und U-Boote', lines: [
@@ -76,6 +76,6 @@ export const HINTS: Record<string, string> = {
   fire: 'Richtung und Erhöhung einstellen, bis die Einschlagsmarke auf dem Ziel liegt – dann FEUER. Die Markierungen helfen beim Einschießen.',
   torpedo: 'Torpedos laufen im Rundenende. Ziele vor das gegnerische Schiff, dorthin, wo es in einer Minute sein wird.',
   air: 'Tippe ein Zielgebiet auf der Karte an und starte eine Staffel. Sie fliegt im Rundenende dorthin.',
-  binoculars: 'Fernglas: Wischen schwenkt – die Geschütze folgen der Peilung. Zwei Finger zoomen. Unten zeigt der Entfernungsmesser das Schiff im Fadenkreuz.',
+  binoculars: 'Fernglas: vergrößert nur die Sicht. Wischen schaut umher, zwei Finger zoomen. Gezielt wird weiter mit Seite/Höhe und der Linie. Der Entfernungsmesser zeigt das Schiff im Fadenkreuz.',
   cutscene: 'Rundenende: Torpedos und Flugzeuge bewegen sich jetzt. Die Kamera folgt automatisch.',
 };

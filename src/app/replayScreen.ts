@@ -1,13 +1,14 @@
 import type { GameState } from '../core/state';
 import type { Engine } from '../render/engine';
 import { Effects } from '../render/effects';
-import { ReplayPlayer } from '../render/replay';
+import { REPLAY_ROUND_SECONDS, ReplayPlayer } from '../render/replay';
 import { button, el } from '../ui/dom';
 import { audio } from '../platform/audio';
 import { colorCss } from './gameScreen';
 import type { Screen } from './screen';
 
-const SPEEDS = [1, 2, 4];
+/** Wiedergabegeschwindigkeiten (Knopf schaltet reihum; ½× für Zeitlupe). */
+const SPEEDS = [1, 2, 4, 0.5];
 
 /**
  * Video-Rückblick am Ende einer Partie: die ganze Schlacht im Zeitraffer, ohne Übergaben
@@ -78,7 +79,7 @@ export class ReplayScreen implements Screen {
   private showRound(k: number): void {
     const r = this.player.rounds[k]!;
     const names = this.state.ships.filter((s) => s.sunk && s.sunkRound === r.round).map((s) => s.name);
-    if (names.length > 0) window.setTimeout(() => this.flash(`Versenkt: ${names.join(', ')}`, 2.5), (6 * 0.9 * 1000) / this.player.speed);
+    if (names.length > 0) window.setTimeout(() => this.flash(`Versenkt: ${names.join(', ')}`, 2.5), (REPLAY_ROUND_SECONDS * 0.9 * 1000) / this.player.speed);
   }
 
   private seek(t: number): void {
@@ -106,7 +107,7 @@ export class ReplayScreen implements Screen {
 
   private refresh(): void {
     this.playBtn.textContent = this.player.paused || this.player.finished ? '▶' : '❚❚';
-    this.speedBtn.textContent = `${this.player.speed}×`;
+    this.speedBtn.textContent = this.player.speed === 0.5 ? '½×' : `${this.player.speed}×`;
     this.camBtn.classList.toggle('active', this.player.autoCamera);
     this.recBtn.textContent = this.recorder ? '■ Aufnahme beenden' : 'Als Video speichern';
   }

@@ -17,12 +17,17 @@ interface Effect {
 const splashGeo = new THREE.CylinderGeometry(0.25, 1, 1, 10, 1, true).translate(0, 0.5, 0);
 const ringGeo = new THREE.RingGeometry(0.7, 1, 24).rotateX(-Math.PI / 2);
 const sphereGeo = new THREE.IcosahedronGeometry(1, 1);
+const debrisGeo = new THREE.BoxGeometry(1, 0.6, 1.6);
+const roundGeo = new THREE.IcosahedronGeometry(1, 2);
+
+/** Art des Granatentreffers für die Darstellung. */
+export type ShellHitKind = 'penetration' | 'he' | 'over' | 'blocked';
 
 export type FloatingTextStyle = 'good' | 'bad' | 'neutral' | 'info';
 
 export class Effects {
   private readonly list: Effect[] = [];
-  private readonly labels: { el: HTMLElement; pos: THREE.Vector3; age: number; life: number }[] = [];
+  private readonly labels: { el: HTMLElement; pos: THREE.Vector3; age: number; life: number; text: string; count: number }[] = [];
   private readonly labelLayer: HTMLElement;
 
   constructor(private readonly engine: Engine, uiRoot: HTMLElement) {
@@ -96,6 +101,118 @@ export class Effects {
     });
   }
 
+  /**
+   * Granatentreffer am Schiff: greller Blitz, Feuerball, wegfliegende Trümmer bzw. Funken,
+   * Druckring und Rauchsäule. Die Art unterscheidet sich deutlich:
+   * Durchschlag = großer Feuerball + Trümmer + dicker Rauch; Sprenggranate = breiter Feuerball;
+   * Durchschuss = schmaler Blitz; abgewehrt = Funkenregen und kleine graue Wolke.
+   */
+  shellHit(pos: THREE.Vector3, caliber: number, kind: ShellHitKind): void {
+    const k = Math.max(0.25, caliber / 381);
+    const strong = kind === 'penetration' || kind === 'he';
+    audio.explosion(strong ? 6 + 18 * k : 3 + 6 * k, this.camDist(pos));
+    const group = new THREE.Group();
+    group.position.copy(pos);
+    const mats: THREE.Material[] = [];
+    const mat = <M extends THREE.Material>(m: M): M => { mats.push(m); return m; };
+    // Blitz
+    const glow = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+    const flashMat = mat(new THREE.MeshBasicMaterial({ color: kind === 'blocked' ? 0xfff2b0 : 0xfff6e0, ...glow }));
+    const flash = new THREE.Mesh(roundGeo, flashMat);
+    group.add(flash);
+    const flashSize = (kind === 'blocked' ? 4 : kind === 'over' ? 5 : 9) * (0.6 + k);
+    // Feuerball aus mehreren Kugeln
+    const fireballs: { m: THREE.Mesh; off: THREE.Vector3; s: number }[] = [];
+    const fireMat = mat(new THREE.MeshBasicMaterial({ color: 0xff9a2a, ...glow }));
+    const nFire = kind === 'penetration' ? 5 : kind === 'he' ? 6 : kind === 'over' ? 2 : 0;
+    for (let i = 0; i < nFire; i++) {
+      const m = new THREE.Mesh(roundGeo, fireMat);
+      const off = new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.8, Math.random() - 0.5).multiplyScalar(6 * (0.5 + k));
+      fireballs.push({ m, off, s: (kind === 'he' ? 5 : 4) * (0.6 + k) * (0.7 + Math.random() * 0.6) });
+      group.add(m);
+    }
+    // Druckring
+    const ringMat = mat(new THREE.MeshBasicMaterial({ color: 0xffe0a0, side: THREE.DoubleSide, ...glow }));
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    group.add(ring);
+    // Trümmer bzw. Funken (ein InstancedMesh = ein Draw Call)
+    const nDeb = kind === 'penetration' ? 22 : kind === 'he' ? 16 : kind === 'over' ? 8 : 14;
+    const debMat = mat(new THREE.MeshBasicMaterial({ color: kind === 'blocked' ? 0xffd25a : 0x2b2622 }));
+    const deb = new THREE.InstancedMesh(debrisGeo, debMat, nDeb);
+    deb.frustumCulled = false;
+    const parts = Array.from({ length: nDeb }, () => {
+      const a = Math.random() * Math.PI * 2;
+      const up = 0.35 + Math.random() * 0.9;
+      const sp = (kind === 'blocked' ? 25 : 16) * (0.6 + k) * (0.5 + Math.random());
+      return {
+        p: new THREE.Vector3(),
+        v: new THREE.Vector3(Math.cos(a) * sp, up * sp, Math.sin(a) * sp),
+        r: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0),
+        w: (Math.random() - 0.5) * 14,
+        s: (kind === 'blocked' ? 0.25 : 0.5 + Math.random() * 1.1) * (0.6 + k),
+      };
+    });
+    group.add(deb);
+    // Rauch
+    const smokeMat = mat(new THREE.MeshLambertMaterial({ color: strong ? 0x3a3532 : 0x8a8784, transparent: true, depthWrite: false }));
+    const puffs = Array.from({ length: strong ? 4 : 2 }, (_, i) => {
+      const m = new THREE.Mesh(roundGeo, smokeMat);
+      group.add(m);
+      return { m, delay: i * 0.25, drift: new THREE.Vector3((Math.random() - 0.5) * 3, 0, (Math.random() - 0.5) * 3) };
+    });
+    const smokeSize = (strong ? 4.5 : 2.5) * (0.6 + k);
+    const q = new THREE.Quaternion(), sc = new THREE.Vector3(), mtx = new THREE.Matrix4();
+    const fireCol = new THREE.Color(), hot = new THREE.Color(0xffc040), dark = new THREE.Color(0x4a1c08);
+    this.add({
+      obj: group, age: 0, life: strong ? 6 : 3.5,
+      update: (e, dt) => {
+        const t = e.age;
+        // Blitz: sehr kurz und grell
+        const ft = Math.min(1, t / 0.07);
+        flash.scale.setScalar(flashSize * (0.3 + ft));
+        flashMat.opacity = Math.max(0, 1 - t / 0.22);
+        flash.visible = flashMat.opacity > 0.01;
+        // Feuerball: aufblähen, von gelb nach dunkelrot, verlöschen
+        const life = kind === 'over' ? 0.5 : 1.3;
+        fireCol.copy(hot).lerp(dark, Math.min(1, t / life));
+        fireMat.color.copy(fireCol);
+        fireMat.opacity = Math.max(0, 1 - t / life);
+        for (const f of fireballs) {
+          f.m.visible = fireMat.opacity > 0.01;
+          f.m.scale.setScalar(f.s * (0.4 + Math.min(1, t / 0.3) * 0.9 + t * 0.3));
+          f.m.position.copy(f.off).multiplyScalar(1 + t * 0.6).setY(f.off.y + t * 4);
+        }
+        // Druckring
+        ring.scale.setScalar(flashSize * (0.5 + t * 7));
+        ringMat.opacity = Math.max(0, 0.8 * (1 - t / 0.4));
+        ring.visible = ringMat.opacity > 0.01;
+        // Trümmer: ballistisch mit Schwerkraft; im Wasser verschwinden sie
+        for (let i = 0; i < nDeb; i++) {
+          const d = parts[i]!;
+          d.v.y -= 9.81 * 1.6 * dt;
+          d.p.addScaledVector(d.v, dt);
+          d.r.x += d.w * dt; d.r.y += d.w * 0.7 * dt;
+          const gone = pos.y + d.p.y < -0.5 || (kind === 'blocked' && t > 0.7);
+          q.setFromEuler(d.r);
+          sc.setScalar(gone ? 0 : d.s * (kind === 'blocked' ? Math.max(0, 1 - t / 0.7) : 1));
+          mtx.compose(d.p, q, sc);
+          deb.setMatrixAt(i, mtx);
+        }
+        deb.instanceMatrix.needsUpdate = true;
+        // Rauch steigt auf und wird breiter
+        for (const p of puffs) {
+          const pt = Math.max(0, t - p.delay);
+          p.m.visible = pt > 0;
+          p.m.scale.setScalar(smokeSize * (0.35 + pt * 0.5));
+          p.m.position.copy(p.drift).multiplyScalar(pt).setY(2 + pt * smokeSize * 1.1);
+        }
+        // Rauch erst nach dem Feuerball dicht werden lassen, dann ausdünnen
+        smokeMat.opacity = Math.max(0, (strong ? 0.6 : 0.45) * Math.min(1, t / 0.6) * (1 - t / e.life));
+      },
+      dispose: () => { for (const m of mats) m.dispose(); deb.dispose(); },
+    });
+  }
+
   /** Mündungsfeuer. */
   muzzle(pos: THREE.Vector3, dir: THREE.Vector3, caliber: number): void {
     audio.gun(caliber, this.camDist(pos));
@@ -125,12 +242,20 @@ export class Effects {
 
   /** Text, der an einer Weltposition aufsteigt und verblasst. */
   floatingText(pos: THREE.Vector3, text: string, style: FloatingTextStyle, life = 2.6): void {
+    // Gleicher Text kurz zuvor in der Nähe (z. B. zwei Granaten derselben Salve): zusammenfassen
+    const same = this.labels.find((l) => l.text === text && l.age < 1.2 && l.pos.distanceTo(pos) < 60);
+    if (same) {
+      same.count++;
+      same.el.textContent = `${text} ×${same.count}`;
+      same.age = Math.min(same.age, 0.3);
+      return;
+    }
     const colors: Record<FloatingTextStyle, string> = { good: '#ffd34d', bad: '#ff6b5e', neutral: '#d8e2ea', info: '#8fd3ff' };
     const el = document.createElement('div');
     el.textContent = text;
     el.style.cssText = `position:absolute;left:0;top:0;font-weight:800;font-size:17px;color:${colors[style]};text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.7);white-space:nowrap;will-change:transform`;
     this.labelLayer.append(el);
-    this.labels.push({ el, pos: pos.clone(), age: 0, life });
+    this.labels.push({ el, pos: pos.clone(), age: 0, life, text, count: 1 });
   }
 
   update(dt: number): void {
