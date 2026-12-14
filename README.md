@@ -59,20 +59,22 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    (**AP** = Panzergranate, **HE** = Sprenggranate). Unten **Seite** (Richtung, ±1° / ±0,1°) und
    **Höhe** (Rohrerhöhung, ±0,5° / ±0,02°) einstellen; die Knöpfe lassen sich gedrückt halten
    und werden dabei schneller. Die
-   dünne weiße Linie (1,2 km) zeigt nur die Schussrichtung (immer gleich lang, sie verrät die Weite nicht). Antippen
+   dünne rote Linie (1,2 km) zeigt nur die Schussrichtung (immer gleich lang, sie verrät die Weite nicht). Antippen
    eines Gegners richtet die Seite auf ihn aus. **FEUER!** schießt eine Salve; die Kamera folgt den
    Granaten (überspringbar). Jede Gruppe hat pro Zug eine begrenzte Zahl Salven. Die eigenen
    Einschläge bleiben als Markierungen stehen (orange = Treffer, weiß = Fehlschuss), so dass man sich
    wie bei echtem Einschießen herantasten kann. Sie erscheinen erst, wenn die Granate einschlägt. Dann **Zug beenden ✓** (oben rechts).
 
-   **Torpedos** (Zerstörer, Kreuzer, U-Boote): rechts „Torpedos“ wählen, dann **Richtung**,
-   **Fächer** (Winkel zwischen äußerem und innerem Torpedo) und **Anzahl** (− / +) einstellen.
-   Der gelbe Fächer zeigt durchgezogen, wie weit die Torpedos in einer Runde kommen, gestrichelt
-   die volle Reichweite. Rot heißt: kein Rohr schwenkt dorthin. Antippen eines Gegners richtet den
-   Fächer aus, mit Zielhilfe sogar mit Vorhalt für Kurs und Fahrt des Gegners. **LOS!** setzt die
-   Torpedos ins Wasser. Sie laufen erst im Rundenende, und zwar über mehrere Runden, bis sie
-   treffen oder ihre Reichweite erschöpft ist. Eigene Torpedos zeigen ihren nächsten Laufweg
-   gestrichelt in der Spielerfarbe. Ein Torpedosatz pro Zug.
+   **Torpedos** (Zerstörer, Kreuzer, U-Boote): rechts „Torpedos“ wählen und die **Richtung**
+   einstellen. Torpedos werden **einzeln** geschossen: Jedes **TORPEDO LOS!** setzt genau einen
+   Torpedo entlang der roten Linie ins Wasser. Dazwischen lässt sich die Richtung neu einstellen –
+   so entsteht z. B. eine 5-Schuss-Salve, jeder Torpedo mit eigenem Winkel. Pro Zug beliebig viele,
+   begrenzt nur durch die Munition. Die rote Linie zeigt durchgezogen, wie weit ein Torpedo in einer
+   Runde kommt, gestrichelt die volle Reichweite; grau heißt: kein Rohr schwenkt dorthin. Antippen
+   eines Gegners richtet die Linie aus, mit Zielhilfe sogar mit Vorhalt für Kurs und Fahrt des
+   Gegners. Torpedos laufen erst im Rundenende, und zwar über mehrere Runden, bis sie treffen oder
+   ihre Reichweite erschöpft ist. Bereits abgefeuerte eigene Torpedos zeigen ihren nächsten Laufweg
+   gestrichelt in der Spielerfarbe.
 
    **Wasserbomben** (Zerstörer): „Wasserbomben“ wählen, **Zündtiefe** 15 / 30 / 60 m einstellen
    und **WERFEN!**. Vier Bomben fallen ums Heck, die Ringe zeigen den Wirkradius. Nach der Sinkzeit
@@ -81,7 +83,9 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    durch Lecks ein, die Schadenskontrolle löscht, dichtet ab, pumpt, flutet gegen und repariert
    und alle Torpedos laufen eine Minute weiter. Das zeigt eine **eigene Zwischensequenz** direkt
    nach dem Zug des letzten Spielers (vor der Übergabe): Die **Torpedokamera** schaltet sich
-   automatisch ein, folgt jedem Torpedofächer knapp über dem Wasser und zeigt die Einschläge;
+   automatisch ein, folgt jedem Torpedofächer knapp über dem Wasser und zeigt die Einschläge.
+   Ohne Nebel des Krieges sieht man alle Läufe, auch Fehlläufe und noch laufende Torpedos; mit
+   Nebel alle Treffer und zusätzlich die eigenen Torpedos des Spielers am Gerät;
    danach folgen die Luftangriffe. **Überspringen ⏭** beendet sie sofort. Dann beginnt die nächste
    Runde.
    **U-Boote** haben in der Bewegungsplanung die Leiste **Tauchen**: Auftauchen,
@@ -338,8 +342,10 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   die Maschine (mittschiffs) oder das Ruder (achtern) beschädigen und mit 10 % ein Magazin zünden.
   Er hinterlässt ein Loch an der Wasserlinie.
 - Rohre: Jede Torpedolafette hat Schwenkbereich und Rohrzahl aus der Schiffskonfiguration.
-  Feuern können nur die Rohre, die in die gewählte Richtung zeigen. Ein Fächer verteilt die
-  Torpedos gleichmäßig.
+  Ein Torpedo kann nur in eine Richtung geschossen werden, in die ein intakter Rohrsatz schwenkt;
+  die Schüsse wechseln reihum zwischen den passenden Rohrsätzen. Nachladezeiten gibt es bewusst
+  nicht (Spielbarkeit) – die Munition ist die einzige Grenze. Fächerwinkel und Anzahl aus älteren
+  Spielständen werden ignoriert.
 - U-Boote tauchen mit 0,8 m/s (Tiefe ändert sich während der Bewegung). Ab 8 m Tiefe gibt es
   keine Kollisionen mit Überwasserschiffen.
 - Wasserbomben wirken über die 3D-Entfernung zur Detonation: volle Wirkung im Wirkradius (25 m),
@@ -396,8 +402,9 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   Leistung auf dem Handy). Die Startformation folgt der Reihenfolge im Flottenbau.
 - Zwischensequenz Rundenende: Torpedos derselben Salve werden zusammen gezeigt, Salven
   nacheinander (Treffer zuerst, höchstens 4 Abschnitte). **Mit Nebel des Krieges** zeigt sie nur
-  Torpedoläufe mit Treffer und Luftangriffe, also was ohnehin jeder bemerkt – sonst würde der
-  Spieler am Gerät fremde Fehlschüsse und Positionen sehen. Getroffene Schiffe sind dabei kurz für
+  Torpedoläufe mit Treffer und Luftangriffe, also was ohnehin jeder bemerkt, und dazu die eigenen
+  Torpedoläufe des Spielers am Gerät (auch Fehlläufe) – fremde Fehlschüsse und Positionen sieht er
+  nicht. Getroffene Schiffe sind dabei kurz für
   alle sichtbar. Ohne Nebel des Krieges zeigt sie alle Läufe und Flüge.
 - Schlachtverlauf: Für den Rückblick speichert das Spiel je Runde die Fahrwege (alle 5 s eine
   Position), Salven mit Einschlägen, Torpedostarts, Wasserbomben und die Ereignisse des

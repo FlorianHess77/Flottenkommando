@@ -43,16 +43,30 @@ describe('Torpedos', () => {
     expect(torpedoStatus(dd, 90 * DEG)!.blocked).toMatch(/Kein Torpedorohr/);
   });
 
+  it('beliebig viele einzeln, nur durch die Munition begrenzt', () => {
+    let { g, dd } = torpedoDuel();
+    const ammo = dd.weapons.torpedo!.ammo;
+    for (let i = 0; i < ammo; i++) {
+      g = setTorpedoAim(g, dd.id, { bearing: (i - 2) * DEG, spread: 0, count: 1 });
+      g = fireTorpedoes(g, dd.id).state;
+    }
+    expect(g.torpedoes).toHaveLength(ammo);
+    expect(new Set(g.torpedoes.map((t) => t.heading.toFixed(4))).size).toBe(ammo);
+    expect(() => fireTorpedoes(g, dd.id)).toThrow(/Keine Torpedos/);
+  });
+
   it('laufen über mehrere Rundenenden und treffen dann', () => {
     let { g, dd, bb } = torpedoDuel();
-    g = setTorpedoAim(g, dd.id, { bearing: 0, spread: 0, count: 2 });
+    g = setTorpedoAim(g, dd.id, { bearing: 0, spread: 0, count: 1 });
     const r = fireTorpedoes(g, dd.id);
     g = r.state;
-    expect(r.launched).toHaveLength(2);
+    expect(r.launched).toHaveLength(1);
+    // Einzeln: ein zweiter Torpedo im selben Zug in leicht anderer Richtung
+    g = setTorpedoAim(g, dd.id, { bearing: 1 * DEG, spread: 0, count: 1 });
+    g = fireTorpedoes(g, dd.id).state;
     expect(g.torpedoes).toHaveLength(2);
+    expect(g.torpedoes[1]!.heading).toBeCloseTo(1 * DEG);
     expect(g.ships.find((s) => s.id === dd.id)!.weapons.torpedo!.ammo).toBe(6);
-    // Abschuss verbraucht die Salve des Zuges
-    expect(() => fireTorpedoes(g, dd.id)).toThrow(RuleError);
 
     const before = g.ships.find((s) => s.id === bb.id)!.structure;
     const ev1 = advanceTorpedoes(g);

@@ -85,6 +85,9 @@ const crossGeo = (() => {
   return g;
 })();
 
+/** Farbe der Ziellinien (Geschütze und Torpedos). */
+export const AIM_RED = 0xff3b30;
+
 export class WorldView {
   private readonly entries = new Map<string, Entry>();
   private readonly impactGroup = new THREE.Group();
@@ -93,8 +96,8 @@ export class WorldView {
     miss: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.75, depthWrite: false }),
     old: new THREE.MeshBasicMaterial({ color: 0xa9c4d8, transparent: true, opacity: 0.4, depthWrite: false }),
   };
-  private readonly aimLine = new PathRibbon(0xffffff, 0.75, false, 1.2);
-  private readonly aimLineFar = new PathRibbon(0xffffff, 0.35, true, 2);
+  private readonly aimLine = new PathRibbon(AIM_RED, 0.85, false, 1.2);
+  private readonly aimLineFar = new PathRibbon(AIM_RED, 0.4, true, 2);
   private readonly crosshair = new THREE.Group();
   private readonly previews = new Map<string, Preview>();
   private readonly smoke = new ParticleSystem(1400, false, 0.15);
@@ -196,7 +199,7 @@ export class WorldView {
   private readonly fan: { solid: PathRibbon; dashed: PathRibbon }[] = [];
 
   /** Torpedofächer: je Torpedo durchgezogen bis zum Laufweg einer Runde, gestrichelt bis zur Reichweite. */
-  setTorpedoFan(from: { x: number; y: number } | null, headings: number[], perRound: number, range: number, color = 0xffe08a): void {
+  setTorpedoFan(from: { x: number; y: number } | null, headings: number[], perRound: number, range: number, color = AIM_RED): void {
     const n = from ? headings.length : 0;
     while (this.fan.length < n) {
       const f = { solid: new PathRibbon(color, 0.85, false, 2.5), dashed: new PathRibbon(color, 0.4, true, 2) };

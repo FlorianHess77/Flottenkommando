@@ -29,7 +29,7 @@ const PAGES: Page[] = [
     'Treffer verursachen Schäden an Türmen, Maschine, Ruder; Brände und Lecks wirken im Rundenende weiter.',
   ] },
   { title: 'Torpedos und U-Boote', lines: [
-    'Zerstörer, Kreuzer und U-Boote verschießen Torpedofächer. Torpedos laufen im Rundenende – in einer eigenen Zwischensequenz mit Torpedokamera.',
+    'Zerstörer, Kreuzer und U-Boote schießen Torpedos einzeln – so viele die Munition hergibt, jeden in eigener Richtung (rote Linie). Torpedos laufen im Rundenende – in einer eigenen Zwischensequenz mit Torpedokamera.',
     'U-Boote tauchen auf Sehrohrtiefe oder tief und sind dann schwer zu entdecken. Zerstörer werfen Wasserbomben.',
   ] },
   { title: 'Flugzeugträger', lines: [
@@ -74,7 +74,7 @@ export function openTutorial(parent: HTMLElement, onClose: () => void): void {
 export const HINTS: Record<string, string> = {
   plan: 'Wähle Fahrstufe und Ruder. Die Linie zeigt den Weg der nächsten Minute. Dann „Ausführen ▶“.',
   fire: 'Richtung und Erhöhung einstellen, bis die Einschlagsmarke auf dem Ziel liegt – dann FEUER. Die Markierungen helfen beim Einschießen.',
-  torpedo: 'Torpedos laufen im Rundenende. Ziele vor das gegnerische Schiff, dorthin, wo es in einer Minute sein wird.',
+  torpedo: 'Jeder Druck auf „Torpedo los!“ schießt einen Torpedo entlang der roten Linie. Dazwischen neu ausrichten – so baust du deinen eigenen Fächer. Ziele vor das gegnerische Schiff: Torpedos laufen im Rundenende.',
   air: 'Tippe ein Zielgebiet auf der Karte an und starte eine Staffel. Sie fliegt im Rundenende dorthin.',
   binoculars: 'Fernglas: vergrößert nur die Sicht. Wischen schaut umher, zwei Finger zoomen. Gezielt wird weiter mit Seite/Höhe und der Linie. Der Entfernungsmesser zeigt das Schiff im Fadenkreuz.',
   cutscene: 'Rundenende: Torpedos und Flugzeuge bewegen sich jetzt. Die Kamera folgt automatisch.',

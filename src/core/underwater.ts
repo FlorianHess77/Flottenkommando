@@ -109,15 +109,14 @@ export function torpedoStatus(ship: ShipState, bearing: number): TorpedoGroupSta
   const tubesTotal = torpedoMounts(ship).reduce((s, m) => s + m.mount.barrels, 0);
   let blocked: string | null = null;
   if (isSubmarine(ship) && ship.depth > PERISCOPE_MAX) blocked = 'Zu tief – erst auf Sehrohrtiefe gehen.';
-  else if (ws.salvosFired > 0) blocked = 'Torpedos in diesem Zug schon abgefeuert.';
   else if (ws.ammo <= 0) blocked = 'Keine Torpedos mehr.';
   else if (tubesReady === 0) blocked = 'Kein Torpedorohr zeigt in diese Richtung.';
   return { tubesReady, tubesTotal, ammo: ws.ammo, launched: ws.salvosFired > 0, blocked };
 }
 
-export function defaultTorpedoAim(ship: ShipState, bearing: number): TorpedoAim {
-  const spec = torpedoSpec(ship);
-  return { bearing: wrapAngle(bearing), spread: Math.min(8, spec?.maxSpread ?? 8) * DEG, count: 3 };
+export function defaultTorpedoAim(_ship: ShipState, bearing: number): TorpedoAim {
+  // Torpedos werden einzeln geschossen: Fächer und Anzahl sind fest (ältere Spielstände tragen sie noch)
+  return { bearing: wrapAngle(bearing), spread: 0, count: 1 };
 }
 
 export function setTorpedoAim(state: GameState, shipId: string, aim: TorpedoAim): GameState {
@@ -127,11 +126,7 @@ export function setTorpedoAim(state: GameState, shipId: string, aim: TorpedoAim)
   if (!ship || ship.sunk || ship.owner !== currentPlayer(next).id) throw new RuleError('Nicht dein Schiff.');
   const spec = torpedoSpec(ship);
   if (!spec) throw new RuleError('Dieses Schiff hat keine Torpedos.');
-  ship.torpedoAim = {
-    bearing: wrapAngle(aim.bearing),
-    spread: clamp(aim.spread, 0, spec.maxSpread * DEG),
-    count: Math.max(1, Math.round(aim.count)),
-  };
+  ship.torpedoAim = { bearing: wrapAngle(aim.bearing), spread: 0, count: 1 };
   return next;
 }
 
@@ -146,7 +141,11 @@ export interface TorpedoLaunch {
   launched: TorpedoState[];
 }
 
-/** Feuert einen Torpedofächer. Die Torpedos laufen erst im Rundenende los. */
+/**
+ * Feuert einen einzelnen Torpedo in die eingestellte Richtung. Beliebig viele pro Zug, nur durch
+ * die Munition begrenzt; die Richtung muss im Schwenkbereich eines intakten Rohrsatzes liegen.
+ * Die Torpedos laufen erst im Rundenende los.
+ */
 export function fireTorpedoes(state: GameState, shipId: string): TorpedoLaunch {
   if (state.phase !== 'fire') throw new RuleError('Torpedos nur in der Feuerphase.');
   const next = cloneState(state);
@@ -159,29 +158,25 @@ export function fireTorpedoes(state: GameState, shipId: string): TorpedoLaunch {
   const aim = ship.torpedoAim ?? defaultTorpedoAim(ship, ship.motion.heading);
   const st = torpedoStatus(ship, aim.bearing)!;
   if (st.blocked) throw new RuleError(st.blocked);
-  const count = Math.min(aim.count, st.tubesReady, ws.ammo);
-  const headings = fanHeadings(aim, count);
+  const h = wrapAngle(aim.bearing);
   const sp = SHIP_CLASSES[ship.classId];
-  const mounts = torpedoMounts(ship).filter((m) => !ship.destroyedMounts.includes(m.index) && mountBears(ship, m.mount.facing, m.mount.arc, aim.bearing));
-  const launched: TorpedoState[] = [];
-  headings.forEach((h, i) => {
-    const m = mounts[i % mounts.length]!.mount;
-    const u = m.x * sp.length, v = m.y * sp.beam;
-    const s = Math.sin(ship.motion.heading), c = Math.cos(ship.motion.heading);
-    const x = ship.motion.x + u * s + v * c, y = ship.motion.y + u * c - v * s;
-    const t: TorpedoState = {
-      id: `t${next.nextId++}`, owner: player.id, shooter: ship.id,
-      x: x + Math.sin(h) * 12, y: y + Math.cos(h) * 12, heading: h,
-      speed: knotsToMs(spec.speedKn), run: 0, range: spec.range, damage: spec.damage,
-    };
-    next.torpedoes.push(t);
-    launched.push(t);
-    recordTorpedoLaunch(next, t.x, t.y, t.heading);
-  });
-  ws.ammo -= count;
+  const mounts = torpedoMounts(ship).filter((m) => !ship.destroyedMounts.includes(m.index) && mountBears(ship, m.mount.facing, m.mount.arc, h));
+  // Nacheinander aus den passenden Rohrsätzen
+  const m = mounts[ws.salvosFired % mounts.length]!.mount;
+  const u = m.x * sp.length, v = m.y * sp.beam;
+  const s = Math.sin(ship.motion.heading), c = Math.cos(ship.motion.heading);
+  const x = ship.motion.x + u * s + v * c, y = ship.motion.y + u * c - v * s;
+  const t: TorpedoState = {
+    id: `t${next.nextId++}`, owner: player.id, shooter: ship.id,
+    x: x + Math.sin(h) * 12, y: y + Math.cos(h) * 12, heading: h,
+    speed: knotsToMs(spec.speedKn), run: 0, range: spec.range, damage: spec.damage,
+  };
+  next.torpedoes.push(t);
+  recordTorpedoLaunch(next, t.x, t.y, t.heading);
+  ws.ammo -= 1;
   ws.salvosFired += 1;
-  addLog(next, `${ship.name} feuert ${count} Torpedo${count > 1 ? 's' : ''}.`, player.id);
-  return { state: next, launched };
+  addLog(next, `${ship.name} feuert einen Torpedo (${Math.round(((h / DEG) % 360 + 360) % 360)}°).`, player.id);
+  return { state: next, launched: [t] };
 }
 
 /** Prüft, ob ein Torpedo an Punkt (x, y) ein Schiff trifft. */
