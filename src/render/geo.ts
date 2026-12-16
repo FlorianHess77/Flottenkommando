@@ -14,11 +14,38 @@ const AO = 0.74;
 export class GeoBuilder {
   private readonly pos: number[] = [];
   private readonly col: number[] = [];
+  private readonly surf: number[] = [];
   private readonly tmp = new THREE.Color();
+  /**
+   * Oberflächenart der folgenden Flächen (für den Schiffs-Shader): 0 = schlicht, 1 = Holzdeck,
+   * 2 = Bordwand (Tarnanstrich, Plattennähte, Rost), 3 = Aufbau/Turm (Tarnanstrich).
+   */
+  surface = 0;
+  /** Oberflächenart für Deckel (Oberseiten mit eigener Farbe); null = wie `surface`. */
+  topSurface: number | null = null;
 
   private pushColor(hex: number, f = 1): void {
     this.tmp.setHex(hex);
     this.col.push(this.tmp.r * f, this.tmp.g * f, this.tmp.b * f);
+    this.surf.push(this.surface);
+  }
+
+  /** Führt `fn` mit einer anderen Oberflächenart aus. */
+  withSurface(surface: number, fn: () => void, top: number | null = null): void {
+    const s = this.surface, t = this.topSurface;
+    this.surface = surface;
+    this.topSurface = top;
+    fn();
+    this.surface = s;
+    this.topSurface = t;
+  }
+
+  private topTri(a: V, b: V, c: V, color: number, hasTop: boolean): void {
+    if (!hasTop || this.topSurface === null) { this.tri(a, b, c, color); return; }
+    const s = this.surface;
+    this.surface = this.topSurface;
+    this.tri(a, b, c, color);
+    this.surface = s;
   }
 
   tri(a: V, b: V, c: V, color: number): void {
@@ -68,7 +95,8 @@ export class GeoBuilder {
     this.quadF(v[4], v[5], v[6], v[7], color, ao, ao, 1, 1); // hinten
     this.quadF(v[0], v[4], v[7], v[3], color, ao, ao, 1, 1); // links
     this.quadF(v[1], v[2], v[6], v[5], color, ao, 1, 1, ao); // rechts
-    this.quad(v[3], v[7], v[6], v[2], top); // oben
+    this.topTri(v[3], v[7], v[6], top, topColor !== undefined); // oben
+    this.topTri(v[3], v[6], v[2], top, topColor !== undefined);
     this.quad(v[0], v[1], v[5], v[4], shadeHex(color, 0.5)); // unten
   }
 
@@ -83,7 +111,7 @@ export class GeoBuilder {
       const t0 = new THREE.Vector3(x + Math.cos(a0) * rTop, y1, z + Math.sin(a0) * rTop * scaleZ + shiftZ);
       const t1 = new THREE.Vector3(x + Math.cos(a1) * rTop, y1, z + Math.sin(a1) * rTop * scaleZ + shiftZ);
       this.quadF(b0, t0, t1, b1, color, AO, 1, 1, AO);
-      this.tri(new THREE.Vector3(x, y1, z + shiftZ), t1, t0, top);
+      this.topTri(new THREE.Vector3(x, y1, z + shiftZ), t1, t0, top, topColor !== undefined);
     }
   }
 
@@ -133,6 +161,7 @@ export class GeoBuilder {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
+    g.setAttribute('surf', new THREE.Float32BufferAttribute(this.surf, 1));
     g.computeVertexNormals();
     g.computeBoundingSphere();
     return g;

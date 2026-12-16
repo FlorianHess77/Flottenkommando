@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CameraRig } from './cameraRig';
 import { Ocean, type Quality } from './ocean';
 import { Sky } from './sky';
+import { allShipMaterials, setShipEnvironment } from './shipMaterial';
 import { computeLook, type EnvironmentLook, type TimeOfDay } from './environment';
 import { MarkerLayer } from './markers';
 import { makeWaves, waveHeight, waveSlope, type Wave } from './waves';
@@ -82,6 +83,36 @@ export class Engine {
     const fogObj = this.scene.fog as THREE.FogExp2;
     fogObj.color.copy(l.fog);
     fogObj.density = l.fogDensity;
+    this.updateShipEnvironment(l.deep);
+  }
+
+  private pmrem: THREE.PMREMGenerator | null = null;
+  private envTarget: THREE.WebGLRenderTarget | null = null;
+
+  /**
+   * Vorgefilterte Himmelsumgebung für die Schiffe (Glanz und Spiegelung auf dem Stahl). Unten
+   * spiegelt sich das dunkle Meer. Wird nur bei Wetter-/Tageszeitwechsel neu berechnet.
+   */
+  private updateShipEnvironment(sea: THREE.Color): void {
+    this.pmrem ??= new THREE.PMREMGenerator(this.renderer);
+    const envScene = new THREE.Scene();
+    const sky = this.sky.mesh;
+    const parent = sky.parent;
+    const pos = sky.position.clone();
+    sky.position.set(0, 0, 0);
+    envScene.add(sky);
+    const seaMesh = new THREE.Mesh(new THREE.CircleGeometry(4000, 24).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: sea.clone().multiplyScalar(1.6) }));
+    seaMesh.position.y = -20;
+    envScene.add(seaMesh);
+    const rt = this.pmrem.fromScene(envScene, 0, 1, 10000);
+    envScene.remove(sky);
+    parent?.add(sky);
+    sky.position.copy(pos);
+    seaMesh.geometry.dispose();
+    (seaMesh.material as THREE.Material).dispose();
+    setShipEnvironment(rt.texture);
+    this.envTarget?.dispose();
+    this.envTarget = rt;
   }
 
   private prewarmed = false;
@@ -112,7 +143,7 @@ export class Engine {
       new THREE.MeshLambertMaterial({ color: 0xffffff }),
       new THREE.MeshLambertMaterial({ ...t }),
       new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
-      new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }),
+      ...allShipMaterials(),
     ];
     const objs: THREE.Object3D[] = mats.map((m) => new THREE.Mesh((m as THREE.MeshBasicMaterial).vertexColors ? colorGeo : geo, m));
     const inst = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ ...t }), 1);

@@ -436,6 +436,15 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 - Schiffe sind zur Laufzeit erzeugte Low-Poly-Modelle mit Vertexfarben: ein Draw Call für den
   Rumpf, dazu je einer pro drehbarem Turm. Das hält die Last auch auf schwächeren
   Android-Geräten gering.
+- **Realistischer Schiffsstil:** physikalisch basiertes Material mit Glanz; der Himmel spiegelt
+  sich im Stahl (vorgefilterte Umgebung, nur bei Wetter-/Tageszeitwechsel neu berechnet). Alle
+  Oberflächen entstehen im Shader, ohne Texturdateien: Holzdeck mit Planken, Fugen, versetzten
+  Stößen und Maserung; Bordwand mit Plattennähten, Rostfahnen und dunklerer Zone über der
+  Wasserlinie; Tarnanstrich je Nation – Kriegsmarine Splittertarnung, US Navy Measure 22 (Navy
+  Blue unten, Haze Gray oben), Royal Navy Admiralty-Fleckenmuster, IJN einheitliches Grau; Decks
+  der US Navy blaugrau gebeizt. Feine Muster blenden mit der Entfernung aus (kein Flimmern).
+  Rundungen (Rumpf, Zylinder, Rohre) sind weich schattiert, Kanten über 40° bleiben scharf.
+  Aufbauten haben Relings. Die Spielerfarbe bleibt am Schornsteinband und am Markierungsring.
 - Detailstufe der Schiffe (rund 1.300 Dreiecke beim U-Boot bis 8.000 beim Schweren Kreuzer):
   Rumpf mit Sprung, ausfallendem Steven, Back, Wasserpass, Bullaugen, Reling, Ankerklüsen und
   -ketten, Panzergürtel (Kreuzer, Schlachtschiff); Deck mit Plankennähten, Pollern, Pilzlüftern

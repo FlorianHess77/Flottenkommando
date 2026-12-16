@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import type { GunSpec, MountSpec, ShipClassSpec } from '../core/config/ships';
 import type { NationSpec } from '../core/config/nations';
 import { GeoBuilder, shadeHex as shade } from './geo';
+import { shipMaterialFor } from './shipMaterial';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
  * Schiffsmodelle, vollständig im Code erzeugt (keine Modelldateien).
@@ -52,11 +54,6 @@ const RAIL = 0xc4c9cc;
 const PLANE = 0x56626c;
 const RAFT = 0xc9a55a;
 
-let sharedMaterial: THREE.MeshLambertMaterial | null = null;
-export function shipMaterial(): THREE.MeshLambertMaterial {
-  sharedMaterial ??= new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, flatShading: true });
-  return sharedMaterial;
-}
 
 const smooth = (a: number, b: number, t: number): number => {
   const u = Math.min(1, Math.max(0, (t - a) / (b - a)));
@@ -179,11 +176,13 @@ function buildHull(c: Ctx): void {
       const wAt = (p: St, y: number): number => p.ww + (p.wd - p.ww) * Math.max(0, y / p.top);
       const zAt = (p: St, y: number): number => p.z + (p.zd - p.z) * Math.max(0, y / p.top);
       // Bordwand oberhalb des Wasserpasses (oben heller, unten dunkler)
+      g.surface = 2;
       g.quadF(
         { x: s * a.wd, y: a.top, z: a.zd }, { x: s * b.wd, y: b.top, z: b.zd },
         { x: s * wAt(b, BT), y: BT, z: zAt(b, BT) }, { x: s * wAt(a, BT), y: BT, z: zAt(a, BT) },
         hullCol, 1.08, 1.08, 0.82, 0.82,
       );
+      g.surface = 0;
       // Wasserpass (schwarz) bis knapp unter die Wasserlinie
       g.quad(
         { x: s * wAt(a, BT), y: BT, z: zAt(a, BT) }, { x: s * wAt(b, BT), y: BT, z: zAt(b, BT) },
@@ -192,6 +191,7 @@ function buildHull(c: Ctx): void {
       // Panzergürtel mittschiffs (leicht vorstehend, mit Oberkante)
       if (beltTop > 0 && a.t >= 0.22 && b.t <= 0.8) {
         const o = 0.28;
+        g.surface = 2;
         g.quadF(
           { x: s * (wAt(a, beltTop) + o), y: beltTop, z: zAt(a, beltTop) }, { x: s * (wAt(b, beltTop) + o), y: beltTop, z: zAt(b, beltTop) },
           { x: s * (wAt(b, BT) + o), y: BT - 0.4, z: zAt(b, BT) }, { x: s * (wAt(a, BT) + o), y: BT - 0.4, z: zAt(a, BT) },
@@ -201,6 +201,7 @@ function buildHull(c: Ctx): void {
           { x: s * wAt(a, beltTop), y: beltTop, z: zAt(a, beltTop) }, { x: s * wAt(b, beltTop), y: beltTop, z: zAt(b, beltTop) },
           { x: s * (wAt(b, beltTop) + o), y: beltTop, z: zAt(b, beltTop) }, { x: s * (wAt(a, beltTop) + o), y: beltTop, z: zAt(a, beltTop) }, shade(hullCol, 1.15),
         );
+        g.surface = 0;
       }
       // Unterwasserschiff: Kimm und Kiel
       const ya = a.bot * 0.62, yb = b.bot * 0.62;
@@ -217,14 +218,16 @@ function buildHull(c: Ctx): void {
       }
     }
     // Deck (am Absatz der Back: senkrechte Stufe in Rumpffarbe)
+    g.surface = step ? 3 : 1;
     g.quadF({ x: -a.wd, y: a.top, z: a.zd }, { x: a.wd, y: a.top, z: a.zd }, { x: b.wd, y: b.top, z: b.zd }, { x: -b.wd, y: b.top, z: b.zd },
       step ? c.sup : deckCol, step ? 0.8 : 1, step ? 0.8 : 1, 1, 1);
+    g.surface = 0;
     // Boden
     g.quad({ x: -a.kw, y: a.bot, z: a.zk }, { x: a.kw, y: a.bot, z: a.zk }, { x: b.kw, y: b.bot, z: b.zk }, { x: -b.kw, y: b.bot, z: b.zk }, BOTTOM);
   }
   // Heckspiegel
   const s0 = st[0]!;
-  g.quadF({ x: -s0.wd, y: s0.top, z: s0.zd }, { x: s0.wd, y: s0.top, z: s0.zd }, { x: s0.ww, y: 0, z: s0.z }, { x: -s0.ww, y: 0, z: s0.z }, hullCol, 1, 1, 0.8, 0.8);
+  g.withSurface(2, () => g.quadF({ x: -s0.wd, y: s0.top, z: s0.zd }, { x: s0.wd, y: s0.top, z: s0.zd }, { x: s0.ww, y: 0, z: s0.z }, { x: -s0.ww, y: 0, z: s0.z }, hullCol, 1, 1, 0.8, 0.8));
   g.quad({ x: -s0.ww, y: 0, z: s0.z }, { x: s0.ww, y: 0, z: s0.z }, { x: s0.kw, y: s0.bot, z: s0.zk }, { x: -s0.kw, y: s0.bot, z: s0.zk }, BOTTOM);
 
   // Bullaugen in einer Reihe unter dem Deck
@@ -261,24 +264,12 @@ function buildHull(c: Ctx): void {
   }
 }
 
-/** Decksausrüstung: Plankennähte, Poller, Lüfter und Luken – nur auf freien Flächen. */
+/** Decksausrüstung: Poller, Lüfter und Luken – nur auf freien Flächen (Planken macht der Shader). */
 function deckFittings(c: Ctx): void {
   const { g, L, spec } = c;
   const free = (x: number, z: number, r: number): boolean =>
     !c.ground.some((q) => Math.hypot(q.x - x, q.z - z) < q.r + r + 0.4) &&
     !c.boxes.some((b) => Math.abs(x - b.x) < b.hw + r + 0.2 && Math.abs(z - b.z) < b.hl + r + 0.2);
-  // Plankennähte längs (folgen Sprung und Back)
-  const seam = shade(c.nation.deck, 0.8);
-  const N = 30;
-  for (const k of [-0.62, -0.31, 0.31, 0.62]) {
-    for (let i = 1; i < N - 1; i++) {
-      const fa = i / N - 0.5, fb = (i + 1) / N - 0.5;
-      const ya = deckTop(c, fa) + 0.03, yb = deckTop(c, fb) + 0.03;
-      if (Math.abs(ya - yb) > 0.5) continue;
-      const xa = k * deckHalfWidth(c, fa), xb = k * deckHalfWidth(c, fb);
-      g.quad({ x: xa - 0.07, y: ya, z: Z(c, fa) }, { x: xa + 0.07, y: ya, z: Z(c, fa) }, { x: xb + 0.07, y: yb, z: Z(c, fb) }, { x: xb - 0.07, y: yb, z: Z(c, fb) }, seam);
-    }
-  }
   const s0 = Math.max(0.25, spec.beam / 60);
   for (const fx of [0.4, 0.3, 0.12, -0.12, -0.3, -0.42]) {
     const y = deckTop(c, fx);
@@ -329,12 +320,14 @@ function buildSubHull(c: Ctx): void {
       const k1 = (k + 1) % R;
       const ya = (prev[k]!.y + prev[k1]!.y) / 2;
       const col = ya > 0.25 ? c.nation.hull : ya > -0.5 ? BOOT : shade(c.nation.hull, 0.55);
+      g.surface = ya > 0.25 ? 2 : 0;
       g.quad(prev[k]!, prev[k1]!, cur[k1]!, cur[k]!, col);
+      g.surface = 0;
     }
     prev = cur;
   }
   // Oberdeck (Holzgräting) auf dem Druckkörper
-  g.box(0, fb + 0.2, Z(c, 0.02), B * 0.36, 0.5, L * 0.72, shade(c.nation.deck, 0.85));
+  g.withSurface(0, () => g.box(0, fb + 0.2, Z(c, 0.02), B * 0.36, 0.5, L * 0.72, shade(c.nation.deck, 0.85), 0, shade(c.nation.deck, 0.85)), 1);
   // Turm (stromlinienförmig) mit Brückenkranz
   const zt = Z(c, 0.08), hT = spec.superstructureHeight;
   g.cylinder(0, fb + hT / 2, zt, B * 0.24, B * 0.2, hT, 14, c.sup, 2.6, 0.4);
@@ -376,7 +369,15 @@ function block(c: Ctx, fx: number, w: number, l: number, h: number, base: number
     }
   }
   const slope = opts.slope ?? 0.04;
-  c.g.frustum(x, base + h / 2, z, w, l, w * (1 - slope), l * (1 - slope * 1.5), h, col, 0, shade(c.nation.deck, 0.95), l * slope * 0.4);
+  c.g.withSurface(3, () => c.g.frustum(x, base + h / 2, z, w, l, w * (1 - slope), l * (1 - slope * 1.5), h, col, 0, shade(c.nation.deck, 0.95), l * slope * 0.4), 1);
+  if (w > 3 && l > 3) {
+    // Reling rund um die Oberkante
+    const top = base + h, wt = (w * (1 - slope)) / 2 - 0.12, lt = (l * (1 - slope * 1.5)) / 2 - 0.12;
+    const zc = z + l * slope * 0.4;
+    const q = (ax: number, az: number, bx: number, bz: number): void =>
+      c.g.quad({ x: x + ax, y: top + 1.0, z: zc + az }, { x: x + bx, y: top + 1.0, z: zc + bz }, { x: x + bx, y: top + 0.85, z: zc + bz }, { x: x + ax, y: top + 0.85, z: zc + az }, RAIL);
+    q(-wt, -lt, wt, -lt); q(wt, -lt, wt, lt); q(wt, lt, -wt, lt); q(-wt, lt, -wt, -lt);
+  }
   if (opts.windows) {
     // Fensterband rundum, knapp unter der Oberkante
     c.g.box(x, base + h * 0.72, z, w * (1 - slope * 0.4) + 0.08, Math.min(0.9, h * 0.22), l * (1 - slope * 0.6) + 0.08, WINDOW);
@@ -400,6 +401,7 @@ function bridgeWings(c: Ctx, fx: number, y: number, width: number, depth: number
 /** Schornstein mit Kappe, Kennungsring und Dampfrohr. */
 function funnel(c: Ctx, fx: number, r: number, h: number, base: number, opts: { rake?: number; oval?: number; x?: number } = {}): void {
   const g = c.g;
+  g.surface = 3;
   const z = Z(c, fx), x = opts.x ?? 0;
   const rake = (opts.rake ?? 0.12) * h;
   const oval = opts.oval ?? 1.35;
@@ -411,6 +413,7 @@ function funnel(c: Ctx, fx: number, r: number, h: number, base: number, opts: { 
   // Rohre an der Rückseite
   g.rod({ x: x + r * 0.45, y: base + 1, z: z + r * oval * 0.95 }, { x: x + r * 0.45, y: ty + 0.9, z: tz + r * oval * 0.9 }, 0.18, 0.18, 5, METAL);
   g.rod({ x: x - r * 0.45, y: base + 1, z: z + r * oval * 0.95 }, { x: x - r * 0.45, y: ty + 0.6, z: tz + r * oval * 0.9 }, 0.14, 0.14, 5, METAL);
+  c.g.surface = 0;
   c.funnelTops.push(new THREE.Vector3(x, ty + 0.8, tz));
 }
 
@@ -656,7 +659,7 @@ function carrierTop(c: Ctx): void {
   const hullTop = c.deckH;
   const fd = spec.freeboard;
   // Hangar mit Toröffnungen
-  g.box(0, (hullTop + fd) / 2, Z(c, -0.02), B * 0.8, fd - hullTop, L * 0.8, c.sup, 0);
+  g.withSurface(3, () => g.box(0, (hullTop + fd) / 2, Z(c, -0.02), B * 0.8, fd - hullTop, L * 0.8, c.sup, 0));
   for (const s of [-1, 1]) {
     for (let i = 0; i < 7; i++) {
       const fx = 0.3 - i * 0.1;
@@ -665,7 +668,7 @@ function carrierTop(c: Ctx): void {
   }
   // Flugdeck mit Überhang
   const deckY = fd + 0.4;
-  g.box(0, deckY, Z(c, -0.03), B * 1.02, 0.8, L * 0.98, shade(c.nation.deck, 0.9), 0, 0x6d6152);
+  g.withSurface(3, () => g.box(0, deckY, Z(c, -0.03), B * 1.02, 0.8, L * 0.98, shade(c.nation.deck, 0.9), 0, 0x8a7a62), 1);
   // Stützen unter dem Überhang
   for (const fz of [0.4, -0.45]) for (const s of [-1, 1]) g.rod({ x: s * B * 0.38, y: hullTop, z: Z(c, fz) }, { x: s * B * 0.48, y: fd, z: Z(c, fz) }, 0.3, 0.3, 4, DARK);
   // Markierungen: Randlinien, Mittellinie (gestrichelt), Aufzüge
@@ -715,6 +718,14 @@ const TOPS: Record<ShipClassSpec['id'], (c: Ctx) => void> = {
   carrier: carrierTop,
 };
 
+/**
+ * Weiche Normalen für runde Formen (Rumpfspanten, Zylinder, Rohre), harte Kanten bleiben ab 40°
+ * Knick erhalten (Aufbauten, Decks).
+ */
+function smoothGeo(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  return toCreasedNormals(g, (40 * Math.PI) / 180);
+}
+
 // ---------------------------------------------------------------------------
 // Türme
 
@@ -722,6 +733,7 @@ function gunTurret(spec: ShipClassSpec, mount: MountSpec, color: number): { geo:
   const w = spec.weapons[mount.group] as GunSpec;
   const cal = w.caliber;
   const tb = new GeoBuilder();
+  tb.surface = 3;
   const bb = new GeoBuilder();
   const barrelLen = Math.max(3, (cal / 1000) * 48);
   const r = Math.max(0.12, (cal / 1000) * 0.55);
@@ -731,7 +743,7 @@ function gunTurret(spec: ShipClassSpec, mount: MountSpec, color: number): { geo:
     tb.frustum(0, 1.4, -0.6, 1.8, 0.2, 1.4, 0.2, 1.2, color);
     bb.tube(0, 0, 0, r * 1.4, 1.2, 8, DARK);
     bb.tube(0, 0, -1.2, r, barrelLen, 8, DARK);
-    return { geo: tb.build(), barrels: bb.build(), muzzle: new THREE.Vector3(0, 0, -1.2 - barrelLen), pivot: 1.3 };
+    return { geo: smoothGeo(tb.build()), barrels: smoothGeo(bb.build()), muzzle: new THREE.Vector3(0, 0, -1.2 - barrelLen), pivot: 1.3 };
   }
   const { width, len, h } = gunDims(spec, mount);
   // Barbette
@@ -758,7 +770,7 @@ function gunTurret(spec: ShipClassSpec, mount: MountSpec, color: number): { geo:
     bb.rod({ x, y: 0, z: z0 - bag }, { x, y: 0, z: z0 - barrelLen }, r * 1.05, r * 0.78, 8, DARK, false);
     bb.rod({ x, y: 0, z: z0 - barrelLen + 0.25 }, { x, y: 0, z: z0 - barrelLen - 0.05 }, r * 0.95, r * 0.95, 8, BLACK);
   }
-  return { geo: tb.build(), barrels: bb.build(), muzzle: new THREE.Vector3(0, 0, z0 - barrelLen), pivot: h * 0.55 };
+  return { geo: smoothGeo(tb.build()), barrels: smoothGeo(bb.build()), muzzle: new THREE.Vector3(0, 0, z0 - barrelLen), pivot: h * 0.55 };
 }
 
 function torpedoMount(mount: MountSpec, color: number): THREE.BufferGeometry {
@@ -845,7 +857,7 @@ export function buildShipModel(spec: ShipClassSpec, nation: NationSpec, playerCo
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
-  const mat = shipMaterial();
+  const mat = shipMaterialFor(nation.id);
   const g = new GeoBuilder();
   const isCarrier = spec.id === 'carrier';
   const isSub = spec.id === 'submarine';
@@ -882,7 +894,7 @@ export function buildShipModel(spec: ShipClassSpec, nation: NationSpec, playerCo
   if (!isSub && !isCarrier) deckFittings(c);
   groundParts(c);
 
-  const hullMesh = new THREE.Mesh(g.build(), mat);
+  const hullMesh = new THREE.Mesh(smoothGeo(g.build()), mat);
   body.add(hullMesh);
 
   // Türme und Torpedorohre als eigene, drehbare Objekte
@@ -898,7 +910,7 @@ export function buildShipModel(spec: ShipClassSpec, nation: NationSpec, playerCo
     yaw.rotation.y = (-mount.facing * Math.PI) / 180;
     let muzzle = new THREE.Vector3(0, 0, -4);
     if (mount.group === 'torpedo') {
-      const geo = torpedoMount(mount, shade(nation.superstructure, 0.92));
+      const geo = smoothGeo(torpedoMount(mount, shade(nation.superstructure, 0.92)));
       disposables.push(geo);
       yaw.add(new THREE.Mesh(geo, mat));
     } else {
