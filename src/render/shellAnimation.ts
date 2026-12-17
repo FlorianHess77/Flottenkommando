@@ -11,6 +11,9 @@ export function gameToWorld(p: { x: number; y: number; z: number }, out = new TH
   return out.set(p.x, p.z, -p.y);
 }
 
+/** Stützpunkte der Leuchtspur */
+const TRAIL_N = 24;
+
 let glowTexture: THREE.CanvasTexture | null = null;
 function glow(): THREE.CanvasTexture {
   if (glowTexture) return glowTexture;
@@ -88,10 +91,17 @@ export class SalvoAnimation {
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
       sprite.visible = false;
       sprite.renderOrder = 8;
-      const trailPos = new Float32Array(12 * 3);
+      const trailPos = new Float32Array(TRAIL_N * 3);
       const tg = new THREE.BufferGeometry();
       tg.setAttribute('position', new THREE.BufferAttribute(trailPos, 3));
-      const trail = new THREE.Line(tg, new THREE.LineBasicMaterial({ color: 0xffd8a0, transparent: true, opacity: 0.6 }));
+      // Glühende Spur: vorn hell gelb-weiß, nach hinten orange und verlöschend (additiv → Schwarz = unsichtbar)
+      const col = new Float32Array(TRAIL_N * 3);
+      for (let k = 0; k < TRAIL_N; k++) {
+        const f = Math.pow(1 - k / (TRAIL_N - 1), 1.6);
+        col[k * 3] = 1.0 * f; col[k * 3 + 1] = (0.55 + 0.4 * f) * f; col[k * 3 + 2] = 0.25 * f * f;
+      }
+      tg.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      const trail = new THREE.Line(tg, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
       trail.frustumCulled = false;
       trail.visible = false;
       engine.scene.add(sprite, trail);
@@ -140,10 +150,10 @@ export class SalvoAnimation {
       const d = this.engine.rig.camera.position.distanceTo(this.tmp);
       const sz = Math.max(1.5, d * 0.012) * (0.6 + s.result.caliber / 600);
       s.sprite.scale.set(sz, sz, 1);
-      // Leuchtspur: letzte 1,5 s der Bahn
+      // Leuchtspur: letzte 2,4 s der Bahn
       s.trail.visible = true;
-      for (let k = 0; k < 12; k++) {
-        const q = pointAt(s.result.trajectory, Math.max(0, lt - k * 0.12));
+      for (let k = 0; k < TRAIL_N; k++) {
+        const q = pointAt(s.result.trajectory, Math.max(0, lt - k * 0.1));
         s.trailPos[k * 3] = q.x; s.trailPos[k * 3 + 1] = q.z; s.trailPos[k * 3 + 2] = -q.y;
       }
       (s.trail.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;

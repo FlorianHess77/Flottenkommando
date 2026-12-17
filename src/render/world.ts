@@ -100,13 +100,13 @@ export class WorldView {
   private readonly aimLineFar = new PathRibbon(AIM_RED, 0.4, true, 2);
   private readonly crosshair = new THREE.Group();
   private readonly previews = new Map<string, Preview>();
-  private readonly smoke = new ParticleSystem(1400, false, 0.15);
-  private readonly flames = new ParticleSystem(500, true, 0.05);
+  private readonly smoke = new ParticleSystem(1400, false, 0.15, { noise: 0.8 });
+  private readonly flames = new ParticleSystem(500, true, 0.05, { core: 0.7, noise: 0.4 });
   private readonly tmpV = new THREE.Vector3();
   readonly torpedoes: TorpedoLayer;
   readonly aircraft: AircraftLayer;
   private readonly rain: Rain;
-  private readonly smokeScreen = new ParticleSystem(2400, false, 0.3);
+  private readonly smokeScreen = new ParticleSystem(2400, false, 0.3, { noise: 0.7 });
   private smokeEmit = 0;
   /** Letzte bekannte Positionen unsichtbarer Gegner (Umriss) */
   private readonly contactGhosts = new Map<string, THREE.Group>();

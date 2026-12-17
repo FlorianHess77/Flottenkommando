@@ -20,6 +20,11 @@ export class Engine {
   readonly sky = new Sky();
   readonly sun = new THREE.DirectionalLight(0xffffff, 1.5);
   readonly hemi = new THREE.HemisphereLight(0xbcd0e0, 0x203040, 1);
+  /**
+   * Licht für Mündungsfeuer und Explosionen (eins, wird wiederverwendet). Es ist von Anfang an
+   * in der Szene (Stärke 0), damit kein Shader neu übersetzt werden muss, wenn es aufblitzt.
+   */
+  readonly fxLight = new THREE.PointLight(0xffa050, 0, 0, 2);
   readonly markers = new MarkerLayer();
   private mapMode = 0;
   waves: Wave[] = makeWaves(2, 0);
@@ -39,7 +44,7 @@ export class Engine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.rig = new CameraRig(canvas, 1);
     this.ocean = new Ocean(quality);
-    this.scene.add(this.sky.mesh, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.markers.group);
+    this.scene.add(this.sky.mesh, this.ocean.mesh, this.sun, this.sun.target, this.hemi, this.fxLight, this.markers.group);
     this.scene.fog = new THREE.FogExp2(0xc4d6e4, 0.00005);
     this.setEnvironment('day', 0, 0, 2, 0);
     this.resize();

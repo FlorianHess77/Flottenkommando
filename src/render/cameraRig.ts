@@ -38,6 +38,15 @@ export class CameraRig {
   private saved: { yaw: number; pitch: number; distance: number } | null = null;
   /** Objekt, dem die Kamera folgt (wird pro Frame vom Aufrufer gesetzt). */
   follow: THREE.Vector3 | null = null;
+  /** Kamerawackeln (Meter), klingt von selbst ab */
+  private shakeAmp = 0;
+
+  /** Erschütterung durch Abschuss oder Explosion; schwächer mit der Entfernung zur Kamera. */
+  shake(amount: number, at?: THREE.Vector3): void {
+    const d = at ? this.camera.position.distanceTo(at) : 0;
+    const a = amount * Math.min(1, 400 / Math.max(80, d));
+    this.shakeAmp = Math.min(6, Math.max(this.shakeAmp, a));
+  }
   /** Nachführrate der Kamera (1/s). Für ruhige Kamerafahrten kleiner setzen. */
   rate = 8;
   minDistance = 40;
@@ -149,6 +158,12 @@ export class CameraRig {
     pos.y = Math.max(pos.y, groundHeight + 4);
     this.camera.position.copy(pos);
     this.camera.lookAt(this.target);
+    if (this.shakeAmp > 0.01) {
+      const a = this.shakeAmp * Math.min(1, this.distance / 300 + 0.3);
+      this.camera.position.add(new THREE.Vector3((Math.random() - 0.5) * a, (Math.random() - 0.5) * a, (Math.random() - 0.5) * a));
+      this.camera.rotateZ((Math.random() - 0.5) * this.shakeAmp * 0.004);
+      this.shakeAmp *= Math.exp(-dt * 7);
+    } else this.shakeAmp = 0;
     // Nahe Ebene an Entfernung anpassen (bessere Tiefenauflösung)
     const near = clamp(this.distance / 200, 0.5, 20);
     if (Math.abs(near - this.camera.near) > 0.1) {

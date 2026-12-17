@@ -327,6 +327,23 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   ohne Feuer. Bomben- und Torpedotreffer zeigen zusätzlich einen Feuerball, ein Magazintreffer eine
   zweite, große Explosion. Gleiche Schadenstexte am selben Ort werden zu „×n“ zusammengefasst,
   statt sich zu stapeln.
+- **Abschuss und Einschläge (Partikeleffekte):** Alle Feuer-, Rauch-, Gischt- und Funkeneffekte
+  laufen über vier geteilte Partikelsysteme mit Schwerkraft, Luftwiderstand, Farbverlauf über die
+  Lebenszeit und wolkigem Rand. Das hält sie auf dem Handy bei wenigen Draw Calls.
+  - Mündungsfeuer: greller Kern, gerichteter Feuerstoß mit seitlichen Flammenzungen und eine große
+    graue Wolke Pulverdampf, die nach vorn geschleudert wird, bremst und einige Sekunden stehen
+    bleibt. Ab 150 mm drückt die Druckwelle zusätzlich das Wasser unter der Mündung weg.
+  - Fontänen sind echte Wassersäulen aus Gischt: Die Höhe richtet sich nach dem Kaliber (381 mm ≈
+    60 m). Das Wasser steigt auf und fällt zurück. Dazu kommen ein Gischtkranz, ein
+    stehenbleibender Sprühnebel und ein Schaumring.
+  - Treffer zeigen Blitz, Feuerball, glühende Funken mit Schwerkraft, Trümmer und bei
+    Durchschlag/HE eine lange schwarze Rauchsäule.
+  - Ein kurzes orangefarbenes Licht an der Abschuss- bzw. Trefferstelle beleuchtet Schiff und
+    Wasser. Das Licht wird wiederverwendet, damit nichts neu kompiliert werden muss.
+  - Die Kamera wackelt beim Abfeuern schwerer Geschütze und bei nahen Treffern. Das Wackeln wird
+    mit dem Abstand schwächer.
+  - Die Leuchtspur der Granaten ist länger und glüht von gelb-weiß nach orange aus.
+  - Auch Rauch von Bränden und Nebelwänden hat jetzt einen wolkigen Rand.
 - Der Schadensbericht zeichnet das Schiff als SVG direkt aus der Schiffskonfiguration. Neue oder
   geänderte Klassen erscheinen dort also automatisch richtig.
 - Spielstände aus Meilenstein 2/3 werden beim Laden automatisch übernommen (ohne Schäden).
