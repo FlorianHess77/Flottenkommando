@@ -701,6 +701,8 @@ body:not([data-screen='menu']) .platform-buttons {
   width: min(640px, calc(100vw - 2 * var(--pad) - var(--safe-l) - var(--safe-r)));
 }
 .replay-bottom .row { flex-wrap: wrap; justify-content: center; }
+.replay-follow { justify-content: center; gap: 8px; }
+.replay-follow-name { min-width: 9em; text-align: center; font-weight: 700; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .replay-progress {
   height: 14px;
   border-radius: 7px;
@@ -710,8 +712,8 @@ body:not([data-screen='menu']) .platform-buttons {
 }
 .replay-progress-fill { height: 100%; width: 0; background: var(--accent, #e0b24a); }
 .replay.recording .replay-top,
-.replay.recording .replay-bottom .row > :not(:last-child) { opacity: 0.35; }
-.replay.recording .replay-bottom .row > :last-child { background: #b3261e; color: #fff; }
+.replay.recording .replay-bottom .row:not(.replay-follow) > :not(:last-child) { opacity: 0.35; }
+.replay.recording .replay-bottom .row:not(.replay-follow) > :last-child { background: #b3261e; color: #fff; }
 
 /* ---- Flottenbau ---- */
 .fleet-editor {

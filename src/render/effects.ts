@@ -261,7 +261,8 @@ export class Effects {
    * Pulverdampf, die nach vorn geschleudert wird und langsam verweht, Druckwelle auf dem Wasser,
    * Lichtblitz auf dem eigenen Schiff und eine spürbare Erschütterung.
    */
-  muzzle(pos: THREE.Vector3, dir: THREE.Vector3, caliber: number): void {
+  /** `smoke`: Anteil des Pulverdampfs (mehrere Türme gleichzeitig: weniger je Turm). */
+  muzzle(pos: THREE.Vector3, dir: THREE.Vector3, caliber: number, smoke = 1): void {
     audio.gun(caliber, this.camDist(pos));
     const k = Math.max(0.15, caliber / 381);
     const s = 2 + caliber / 40;
@@ -291,7 +292,7 @@ export class Effects {
     }
     // Pulverdampf: bräunlich-grau, wird weit nach vorn geschleudert, bremst, steigt und verweht
     const smoke0 = new THREE.Color(0.42, 0.4, 0.37), smoke1 = new THREE.Color(0.7, 0.7, 0.7);
-    for (let i = 0; i < 26; i++) {
+    for (let i = 0, n = Math.round(26 * smoke); i < n; i++) {
       const v = dir.clone().multiplyScalar((15 + Math.random() * 70) * (0.5 + k)).add(randDir().multiplyScalar(6));
       this.smokeP.spawn({
         x: at.x, y: at.y, z: at.z, vx: v.x, vy: v.y + 2 + Math.random() * 3, vz: v.z,

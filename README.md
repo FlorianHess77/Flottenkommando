@@ -128,9 +128,16 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    Wrack); **Fertig ✓** führt dann zum Ergebnis.
 12. **Video-Rückblick:** Am Ende zeigt **▶ Video-Rückblick** die ganze Schlacht ohne Pausen: Alle
    Züge einer Runde laufen gleichzeitig (10 s je Runde), dann Salven, Torpedos und Flugzeuge,
-   versenkte Schiffe gehen unter. Die Kamera wechselt zwischen Übersicht, mitfahrender Kamera und
-   Nahaufnahmen von Salven und Versenkungen; Wischen übernimmt sie von Hand, **Auto-Kamera**
-   gibt sie zurück. Tempo ½× / 1× / 2× / 4×, Pause, Spulen durch Tippen auf den Fortschrittsbalken.
+   versenkte Schiffe gehen unter. Zwei Auto-Kameras:
+   - **🎥 Folgen** (Standard): Die Kamera fährt schräg hinter einem Schiff mit. **◀ / ▶** wechselt
+     das Schiff, Antippen eines Schiffs im Bild ebenso. Feuert es, schwenkt die Kamera quer zur
+     Schussrichtung, damit Mündungsfeuer und Granaten im Bild sind. Geht es unter, bleibt sie bis
+     zum Untergang und wechselt dann zum nächsten Schiff (bevorzugt derselbe Spieler).
+   - **Übersicht:** kreist über allen Schiffen, mit Nahaufnahmen von Salven und Versenkungen.
+   - Wischen übernimmt die Kamera von Hand; ein Kamera-Knopf gibt sie zurück.
+   - Die Türme schwenken vor jeder Salve auf das Ziel und heben die Rohre an. Granaten fliegen
+     mit Leuchtspur aus den Mündungen, die Rohre federn zurück.
+   Tempo ½× / 1× / 2× / 4×, Pause, Spulen durch Tippen auf den Fortschrittsbalken.
    **Als Video speichern** nimmt den Rückblick von vorn als WebM-Video auf und bietet es zum
    Teilen an (bzw. lädt es herunter).
 
@@ -455,6 +462,13 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 - Trefferprotokoll: Jedes Schiff speichert seine Treffer (höchstens 400, Koordinaten auf 0,1 m
   gerundet) im Spielstand (Version 8). Bei älteren Spielständen werden die vorhandenen
   Trefferlöcher als Treffer „Runde 0“ übernommen.
+- Rückblick, Türme: Der Verlauf speichert nur das Kaliber einer Salve. Daraus wird die
+  Waffengruppe bestimmt (Haupt- oder Mittelartillerie). Es feuern die Türme, deren
+  Seitenrichtbereich das Ziel erfasst; kann keiner, feuern alle der Gruppe. Schwenken beginnt 2 s
+  vor dem Schuss (1,1 rad/s seitlich, 0,6 rad/s Höhe). Die Rohrerhöhung ist eine sichtbar
+  überhöhte Näherung aus Schussweite und Mündungsgeschwindigkeit, gedeckelt auf die maximale
+  Erhöhung. Bei mehreren Türmen gibt es weniger Pulverdampf je Turm, damit er das Schiff nicht
+  verdeckt.
 - Das Video enthält nur die 3D-Szene (ohne Bedienleisten). Format WebM (VP9/VP8), 30 Bilder/s;
   Chrome auf Android kann es teilen oder speichern.
 - **Ton:** komplett mit Web Audio erzeugt, ohne Audiodateien im Spiel.

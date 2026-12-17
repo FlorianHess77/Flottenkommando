@@ -24,27 +24,50 @@ export class ReplayScreen implements Screen {
   private readonly playBtn: HTMLButtonElement;
   private readonly speedBtn: HTMLButtonElement;
   private readonly camBtn: HTMLButtonElement;
+  private readonly followBtn: HTMLButtonElement;
+  private readonly followRow: HTMLElement;
+  private readonly followName = el('span', { class: 'replay-follow-name' });
   private readonly recBtn: HTMLButtonElement;
   private speedIdx = 0;
   private recorder: MediaRecorder | null = null;
   private chunks: Blob[] = [];
-  private readonly onPointer = (): void => {
-    if (!this.player.autoCamera) return;
-    this.player.autoCamera = false;
-    this.refresh();
+  /** Antippen wählt ein Schiff zum Verfolgen; Ziehen schaltet auf freie Kamera. */
+  private down: { x: number; y: number; t: number } | null = null;
+  private readonly onPointerDown = (e: PointerEvent): void => {
+    this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
+  };
+  private readonly onPointerMove = (e: PointerEvent): void => {
+    if (!this.down || !this.player.autoCamera) return;
+    if (Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 10) {
+      this.player.autoCamera = false;
+      this.refresh();
+    }
+  };
+  private readonly onPointerUp = (e: PointerEvent): void => {
+    const d = this.down;
+    this.down = null;
+    if (!d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10 || performance.now() - d.t > 500) return;
+    const id = this.player.pickShip(e.clientX, e.clientY);
+    if (id) this.player.follow(id);
   };
 
   constructor(private readonly engine: Engine, ui: HTMLElement, private readonly state: GameState, private readonly close: () => void) {
     this.effects = new Effects(engine, this.root);
     this.player = new ReplayPlayer(engine, this.effects, state);
     this.player.onRound = (k) => this.showRound(k);
+    this.player.onFollowChange = () => this.refresh();
     const w = state.weather;
     engine.setEnvironment(w.time, w.fog * 0.5, w.rain, w.seaState, w.windFrom);
-    engine.canvas.addEventListener('pointerdown', this.onPointer);
+    engine.canvas.addEventListener('pointerdown', this.onPointerDown);
+    engine.canvas.addEventListener('pointermove', this.onPointerMove);
+    engine.canvas.addEventListener('pointerup', this.onPointerUp);
 
     this.playBtn = button('❚❚', () => this.togglePlay(), 'small');
     this.speedBtn = button('1×', () => { this.speedIdx = (this.speedIdx + 1) % SPEEDS.length; this.player.speed = SPEEDS[this.speedIdx]!; this.refresh(); }, 'small');
-    this.camBtn = button('Auto-Kamera', () => { this.player.autoCamera = true; this.refresh(); }, 'small');
+    this.camBtn = button('Übersicht', () => { this.player.cameraMode = 'overview'; this.player.autoCamera = true; this.refresh(); }, 'small');
+    this.followBtn = button('🎥 Folgen', () => { this.player.cameraMode = 'follow'; this.player.autoCamera = true; this.refresh(); }, 'small');
+    this.followRow = el('div', { class: 'row replay-follow' },
+      button('◀', () => this.player.followNext(-1), 'small'), this.followName, button('▶', () => this.player.followNext(1), 'small'));
     this.recBtn = button('Als Video speichern', () => this.record(), 'small');
     const progress = el('div', { class: 'replay-progress' }, this.bar);
     progress.addEventListener('pointerdown', (e) => {
@@ -59,8 +82,8 @@ export class ReplayScreen implements Screen {
       el('div', { class: 'replay-top' }, el('div', { class: 'panel row' }, this.roundLabel, legend),
         el('div', { class: 'row' }, button('Schließen', () => this.exit(), 'small'))),
       this.caption,
-      el('div', { class: 'replay-bottom panel' }, progress,
-        el('div', { class: 'row' }, this.playBtn, this.speedBtn, this.camBtn, button('⟲ Neu', () => this.seek(0), 'small'), this.recBtn)));
+      el('div', { class: 'replay-bottom panel' }, progress, this.followRow,
+        el('div', { class: 'row' }, this.playBtn, this.speedBtn, this.followBtn, this.camBtn, button('⟲ Neu', () => this.seek(0), 'small'), this.recBtn)));
     ui.append(this.root);
     this.flash(winner ? `Schlacht von ${state.players.map((p) => p.name).join(' gegen ')}` : 'Rückblick', 2.2);
     if (this.player.rounds.length === 0) this.flash('Für diese Partie wurde kein Verlauf aufgezeichnet.', 5);
@@ -108,7 +131,12 @@ export class ReplayScreen implements Screen {
   private refresh(): void {
     this.playBtn.textContent = this.player.paused || this.player.finished ? '▶' : '❚❚';
     this.speedBtn.textContent = this.player.speed === 0.5 ? '½×' : `${this.player.speed}×`;
-    this.camBtn.classList.toggle('active', this.player.autoCamera);
+    const follow = this.player.cameraMode === 'follow';
+    this.camBtn.classList.toggle('active', this.player.autoCamera && !follow);
+    this.followBtn.classList.toggle('active', this.player.autoCamera && follow);
+    this.followRow.style.display = follow ? '' : 'none';
+    const f = this.player.followed;
+    this.followName.replaceChildren(...(f ? [el('span', { class: 'dot', style: `background:${colorCss(f.color)}` }), f.name] : []));
     this.recBtn.textContent = this.recorder ? '■ Aufnahme beenden' : 'Als Video speichern';
   }
 
@@ -199,7 +227,9 @@ export class ReplayScreen implements Screen {
   dispose(): void {
     window.clearTimeout(this.flashTimer);
     if (this.recorder) { this.recorder.onstop = null; this.recorder.stop(); }
-    this.engine.canvas.removeEventListener('pointerdown', this.onPointer);
+    this.engine.canvas.removeEventListener('pointerdown', this.onPointerDown);
+    this.engine.canvas.removeEventListener('pointermove', this.onPointerMove);
+    this.engine.canvas.removeEventListener('pointerup', this.onPointerUp);
     this.engine.setEnvironment('day', 0, 0, 2, 0);
     this.player.dispose();
     this.effects.dispose();
