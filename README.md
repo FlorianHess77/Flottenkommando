@@ -485,10 +485,20 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
     Sie kommen leicht verzögert an (Schalllaufzeit, gedeckelt).
   - Ein künstlicher Hall gibt dem Meer Weite: Faltung mit einer erzeugten Impulsantwort von
     2,8 s.
-- **Musik** (`src/platform/music.ts`): ebenfalls live erzeugt. Ein eigenes Orchesterstück in
-  d-Moll, 100 BPM, Form A-A-B-A.
-  - Instrumente: Streicher, Hornthema, Gegenstimme, Bass-Ostinato im 3-3-2-Rhythmus, Pauken,
-    große Trommel, Marschtrommel-Wirbel, Blechbläser-Akzente, Chor und Becken.
+- **Musik** (`src/platform/music.ts`): ebenfalls live erzeugt. **Fünf eigene Stücke**, jedes
+  mit eigener Tonart, eigenem Tempo, Thema, Ostinato-Rhythmus und Schlagwerk, Form A-A-B-A:
+  - *Flottenmarsch* (d-Moll, 100 BPM, Horn, 3-3-2-Ostinato): Menü, Spannung, Gefecht.
+  - *Nebel* (a-Moll, 72 BPM, Flöte über Harfe, Herzschlag-Trommel): Menü, ruhig, Spannung.
+  - *Angriff* (e-Moll, 116 BPM, galoppierendes Ostinato, heroisches Blech): nur Gefecht.
+  - *Wache* (c-Moll, 88 BPM, pochender Achtelpuls, Solostreicher): Spannung, Gefecht.
+  - *Heimkehr* (F-Dur, 92 BPM, Horn mit Harfe): Menü, ruhig.
+  - Nach jedem Durchlauf (ca. 1–1½ min) folgt ein anderes passendes Stück. Passt das laufende
+    Stück nicht mehr zur Stimmung (auch wenn Kampfhitze sie zum Gefecht macht), wird an der
+    nächsten Zwei-Takt-Grenze gewechselt, ab mittlerer Intensität mit Beckenschlag und Pauke.
+  - Variation innerhalb eines Stücks: im zweiten A-Teil spielen Solostreicher das Thema, im
+    letzten A-Teil mit Oktavverdopplung im Blech.
+  - Instrumente: Streicher, Horn/Blech, Flöte, Harfe, Bass-Ostinato, Pauken, große Trommel,
+    Marschtrommel, Chor und Becken.
   - **Dynamisch:** Die Ebenen setzen nach Intensität ein. Die Grundstimmung kommt vom
     Bildschirm: Menü mit Thema, Übergabe ruhig, Planen/Feuern spannungsvoll, Rundenende-Sequenz
     episch.
