@@ -17,6 +17,7 @@ import type { Screen } from './screen';
 import { FirePanel, impactKey } from './firePanel';
 import { HINTS } from '../ui/tutorial';
 import { saveSettings } from '../platform/settings';
+import { music } from '../platform/music';
 import { isSubmarine, type TorpedoHitEvent } from '../core/underwater';
 import type { DiveOrder } from '../core/kinematics';
 import type { FlightEvent, PlayerId, RoundEvent, TorpedoRunEvent } from '../core/state';
@@ -152,6 +153,7 @@ export class GameScreen implements Screen {
 
   private showHandover(): void {
     this.mode = 'handover';
+    music.setMood('calm');
     this.applyWeather();
     this.clearHud();
     // Meldungen des vorigen Spielers nicht an den nächsten weitergeben
@@ -219,6 +221,7 @@ export class GameScreen implements Screen {
     const flights = events.filter((e): e is FlightEvent => e.kind === 'flight' && (!fog || e.attack !== null));
     if (runs.length === 0 && flights.length === 0) return;
     this.mode = 'cutscene';
+    music.setMood('battle');
     this.cutsceneSkip = false;
     // Getroffene Schiffe sind für alle sichtbar (Explosionen bemerkt jeder)
     for (const r of runs) if (r.hit) this.world.revealed.add(r.hit);
@@ -399,6 +402,7 @@ export class GameScreen implements Screen {
 
   private enterPlan(): void {
     this.mode = 'plan';
+    music.setMood('tension');
     this.hint('plan');
     this.world.selected = this.selected;
     this.renderStatus('Bewegung planen');
@@ -728,6 +732,7 @@ export class GameScreen implements Screen {
 
   private enterFire(): void {
     this.mode = 'fire';
+    music.setMood('tension');
     this.hint('fire');
     this.renderStatus('Feuer');
     this.world.selected = this.selected;
@@ -825,6 +830,10 @@ export class GameScreen implements Screen {
   }
 
   private showResult(): void {
+    if (this.mode !== 'over') {
+      music.setMood('calm');
+      music.victory();
+    }
     this.mode = 'over';
     this.finaleShip = null;
     this.engine.rig.rate = 8;

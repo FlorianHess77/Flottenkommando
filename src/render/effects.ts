@@ -233,6 +233,7 @@ export class Effects {
     const k = Math.max(0.25, caliber / 381);
     const strong = kind === 'penetration' || kind === 'he';
     audio.explosion(strong ? 6 + 18 * k : 3 + 6 * k, this.camDist(pos));
+    if (kind === 'blocked') audio.clang(this.camDist(pos));
     const base = 0.6 + k;
     this.flashLight(pos, (strong ? 5000 : 1800) * base * base * 4);
     if (strong) this.engine.rig.shake(0.6 + 2 * k, pos);

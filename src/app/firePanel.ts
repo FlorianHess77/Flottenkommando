@@ -24,6 +24,7 @@ import { SalvoAnimation } from '../render/shellAnimation';
 import type { Settings } from '../platform/settings';
 import { button, el, repeatButton } from '../ui/dom';
 import { Binoculars } from './binoculars';
+import { audio } from '../platform/audio';
 
 export interface FirePanelDeps {
   engine: Engine;
@@ -593,7 +594,11 @@ export class FirePanel {
       return;
     }
     this.d.commit(r.state, true);
-    for (const t of r.launched) this.d.effects.splash(toWorld(t.x, t.y, new THREE.Vector3()), 60);
+    for (const t of r.launched) {
+      const p = toWorld(t.x, t.y, new THREE.Vector3());
+      this.d.effects.splash(p, 60);
+      audio.torpedoLaunch(this.d.engine.rig.camera.position.distanceTo(p));
+    }
     const n = r.state.ships.find((x) => x.id === ship.id)?.weapons.torpedo?.salvosFired ?? 1;
     if (this.d.practice) this.d.toast('Torpedo läuft!');
     else this.d.toast(n === 1 ? 'Torpedo im Wasser – er läuft im Rundenende. Neu ausrichten und weiter schießen.' : `${n}. Torpedo im Wasser.`);

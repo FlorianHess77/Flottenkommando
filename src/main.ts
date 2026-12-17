@@ -4,6 +4,7 @@ import { watchLifecycle } from './platform/lifecycle';
 import { canInstall, enterFullscreenLandscape, initInstall, isStandalone, onInstallChange, promptInstall } from './platform/install';
 import { button, el } from './ui/dom';
 import { audio } from './platform/audio';
+import { music } from './platform/music';
 
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const ui = document.getElementById('ui') as HTMLElement;
@@ -17,7 +18,7 @@ let fpsTime = 0;
 
 /** Messwerte für Tests (nur mit `?debug` in der Adresse). */
 const debug = new URLSearchParams(location.search).has('debug')
-  ? { app, cpuMs: 0, cpuMax: 0, samples: 0, reset(): void { this.cpuMs = 0; this.cpuMax = 0; this.samples = 0; } }
+  ? { app, audio, music, cpuMs: 0, cpuMax: 0, samples: 0, reset(): void { this.cpuMs = 0; this.cpuMax = 0; this.samples = 0; } }
   : null;
 if (debug) (window as unknown as { __fk: typeof debug }).__fk = debug;
 
@@ -82,6 +83,7 @@ function stop(): void {
 watchLifecycle({ onPause: () => { stop(); audio.suspend(); }, onResume: () => { start(); audio.resume(); } });
 // Ton erst nach der ersten Berührung (Vorgabe der Browser)
 audio.setVolume(app.settings.volume);
+audio.setMusicVolume(app.settings.musicVolume);
 window.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
 const onResize = (): void => app.engine.resize();
 window.addEventListener('resize', onResize);

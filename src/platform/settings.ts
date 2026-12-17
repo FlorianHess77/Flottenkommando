@@ -2,7 +2,10 @@ import type { Quality } from '../render/ocean';
 
 /** Benutzereinstellungen (lokal im Browser gespeichert). */
 export interface Settings {
+  /** Lautstärke der Effekte */
   volume: number;
+  /** Lautstärke der Musik (0 = aus) */
+  musicVolume: number;
   aimAssist: boolean;
   quality: Quality;
   shellCamera: boolean;
@@ -15,6 +18,7 @@ const KEY = 'flottenkommando.settings.v1';
 
 export const DEFAULT_SETTINGS: Settings = {
   volume: 0.7,
+  musicVolume: 0.5,
   aimAssist: false,
   quality: 'medium',
   shellCamera: true,

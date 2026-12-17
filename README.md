@@ -457,10 +457,35 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   Trefferlöcher als Treffer „Runde 0“ übernommen.
 - Das Video enthält nur die 3D-Szene (ohne Bedienleisten). Format WebM (VP9/VP8), 30 Bilder/s;
   Chrome auf Android kann es teilen oder speichern.
-- Ton: komplett mit Web Audio synthetisiert (Rauschen und Oszillatoren, keine Audiodateien):
-  Geschützdonner nach Kaliber, Fontänen, Explosionen, Flugzeugmotoren, Meeres- und Regenrauschen
-  nach Seegang und Wetter, Klick bei Tasten. Leiser mit der Entfernung zur Kamera, leicht
-  verzögert (Schalllaufzeit, gedeckelt). Startet erst nach der ersten Berührung (Browser-Vorgabe).
+- **Ton:** komplett mit Web Audio synthetisiert (Rauschen und Oszillatoren, keine Audiodateien).
+  Er startet erst nach der ersten Berührung (Browser-Vorgabe).
+  - Geschütze bestehen aus Schichten: Knall, Druckwelle, Wummern und bei schweren Kalibern ein
+    langes Donnergrollen.
+  - Fontänen: dumpfer Einschlag, aufschießende Wassermasse, danach zurückfallende Gischt.
+  - Explosionen: Knall, Grollen und Knistern.
+  - Weitere Geräusche: Abpraller mit metallischem Klingen und Querschläger-Heulen, pfeifende
+    Granate kurz vor dem Einschlag (einmal je Salve), Ächzen und Luftblasen sinkender Schiffe,
+    Pressluftstoß beim Torpedoausstoß.
+  - Dazu kommen Flugzeugmotoren, Meeres- und Regenrauschen nach Seegang und Wetter und ein Klick
+    bei Tasten.
+  - Entfernung zur Kamera: Ferne Geräusche sind leiser, dumpfer (Luftdämpfung) und halliger.
+    Sie kommen leicht verzögert an (Schalllaufzeit, gedeckelt).
+  - Ein künstlicher Hall gibt dem Meer Weite: Faltung mit einer erzeugten Impulsantwort von
+    2,8 s.
+- **Musik** (`src/platform/music.ts`): ebenfalls live erzeugt. Ein eigenes Orchesterstück in
+  d-Moll, 100 BPM, Form A-A-B-A.
+  - Instrumente: Streicher, Hornthema, Gegenstimme, Bass-Ostinato im 3-3-2-Rhythmus, Pauken,
+    große Trommel, Marschtrommel-Wirbel, Blechbläser-Akzente, Chor und Becken.
+  - **Dynamisch:** Die Ebenen setzen nach Intensität ein. Die Grundstimmung kommt vom
+    Bildschirm: Menü mit Thema, Übergabe ruhig, Planen/Feuern spannungsvoll, Rundenende-Sequenz
+    episch.
+  - Geschützdonner und Explosionen heizen die Musik auf. Nach etwa 14 s ohne Gefecht beruhigt
+    sie sich langsam wieder.
+  - Unter lauten Effekten wird die Musik kurz abgesenkt (Ducking).
+  - Eigene Motive: Untergang eines Schiffs (fallendes Blech in Moll, Paukenwirbel) und
+    Siegfanfare in D-Dur auf dem Ergebnisbildschirm.
+- Einstellungen: getrennte Lautstärke für **Effekte** und **Musik**; Musik auf „Aus“ schaltet sie
+  ab.
 - Einstellungen: Lautstärke in 10-%-Schritten mit − / + (keine Schieberegler, siehe oben),
   Einsteigerhinweise zurücksetzen. Hinweise erscheinen je Thema einmal (Planung, Feuer, Torpedos,
   Flugzeuge, Zwischensequenz).

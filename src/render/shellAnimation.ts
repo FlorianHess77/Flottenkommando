@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { audio } from '../platform/audio';
 import type { ShellResult } from '../core/artillery';
 import { OUTCOME_LABEL, ZONE_LABEL } from '../core/armor';
 import { EFFECT_LABEL } from '../core/damage';
@@ -75,6 +76,7 @@ export class SalvoAnimation {
   private resolve: (() => void) | null = null;
   readonly finished: Promise<void>;
   private readonly lead: FlyingShell | null;
+  private whistled = false;
   private readonly tmp = new THREE.Vector3();
 
   constructor(
@@ -159,6 +161,13 @@ export class SalvoAnimation {
       (s.trail.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
       if (s === this.lead && this.opts.followCamera) {
         this.engine.rig.follow = this.tmp.clone();
+      }
+      // Pfeifen der anfliegenden Granate kurz vor dem Einschlag
+      const left = (s.result.impact.t - lt) / this.speed;
+      if (s === this.lead && !this.whistled && left < 1.6 && left > 0.3) {
+        this.whistled = true;
+        const imp = gameToWorld(s.result.impact);
+        audio.whistle(left, this.engine.rig.camera.position.distanceTo(imp));
       }
     }
     if (this.t >= this.end) {

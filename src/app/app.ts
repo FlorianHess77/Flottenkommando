@@ -3,6 +3,7 @@ import type { GameState } from '../core/state';
 import { Engine } from '../render/engine';
 import { GameStorage } from '../platform/storage';
 import { audio } from '../platform/audio';
+import { music } from '../platform/music';
 import { loadSettings, saveSettings, type Settings } from '../platform/settings';
 import { openSettingsDialog } from '../ui/settingsDialog';
 import { openTutorial } from '../ui/tutorial';
@@ -36,6 +37,9 @@ export class App {
     this.screen?.dispose();
     this.screen = screen;
     document.body.dataset.screen = screen instanceof MenuScreen ? 'menu' : 'other';
+    // Musik: Menü-Thema in Menü und Partie-Einrichtung, sonst Spannung (die Partie steuert selbst)
+    if (screen instanceof MenuScreen || screen instanceof SetupScreen) music.setMood('menu');
+    else if (!(screen instanceof GameScreen)) music.setMood('tension');
   }
 
   async showMenu(): Promise<void> {
@@ -96,6 +100,7 @@ export class App {
       this.settings = s;
       saveSettings(s);
       audio.setVolume(s.volume);
+      audio.setMusicVolume(s.musicVolume);
       if (qualityChanged) this.engine.setQuality(s.quality);
     });
   }

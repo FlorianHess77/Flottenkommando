@@ -20,11 +20,15 @@ export function openSettingsDialog(
         el('div', { class: 'row' },
           button('An', () => { set(true); onChange(settings, false); render(); }, `small ${value ? 'active' : ''}`),
           button('Aus', () => { set(false); onChange(settings, false); render(); }, `small ${!value ? 'active' : ''}`)));
-    const setVolume = (v: number): void => { settings.volume = Math.round(Math.max(0, Math.min(1, v)) * 10) / 10; onChange(settings, false); render(); };
-    const volume = el('div', { class: 'row' },
-      button('−', () => setVolume(settings.volume - 0.1), 'small'),
-      el('span', { style: 'min-width:52px;text-align:center;font-weight:700', text: settings.volume <= 0 ? 'Aus' : `${Math.round(settings.volume * 100)} %` }),
-      button('+', () => setVolume(settings.volume + 0.1), 'small'));
+    const level = (get: () => number, set: (v: number) => void): HTMLElement => {
+      const change = (v: number): void => { set(Math.round(Math.max(0, Math.min(1, v)) * 10) / 10); onChange(settings, false); render(); };
+      return el('div', { class: 'row' },
+        button('−', () => change(get() - 0.1), 'small'),
+        el('span', { style: 'min-width:52px;text-align:center;font-weight:700', text: get() <= 0 ? 'Aus' : `${Math.round(get() * 100)} %` }),
+        button('+', () => change(get() + 0.1), 'small'));
+    };
+    const volume = level(() => settings.volume, (v) => (settings.volume = v));
+    const musicVolume = level(() => settings.musicVolume, (v) => (settings.musicVolume = v));
     const hintsBtn = button(settings.hintsSeen.length === 0 && !settings.tutorialDone ? 'Zurückgesetzt' : 'Zurücksetzen', () => {
       settings.hintsSeen = [];
       settings.tutorialDone = false;
@@ -33,7 +37,8 @@ export function openSettingsDialog(
     }, 'small');
     overlay.replaceChildren(el('div', { class: 'card', style: 'min-width:300px' },
       el('h2', { text: 'Einstellungen' }),
-      el('div', { class: 'row', style: 'justify-content:space-between;margin:6px 0' }, el('span', { text: 'Lautstärke' }), volume),
+      el('div', { class: 'row', style: 'justify-content:space-between;margin:6px 0' }, el('span', { text: 'Effekte' }), volume),
+      el('div', { class: 'row', style: 'justify-content:space-between;margin:6px 0' }, el('span', { text: 'Musik' }), musicVolume),
       toggle('Zielhilfe für Anfänger', settings.aimAssist, (v) => (settings.aimAssist = v)),
       toggle('Kamera folgt Granaten', settings.shellCamera, (v) => (settings.shellCamera = v)),
       el('div', { class: 'row', style: 'justify-content:space-between;margin:6px 0' },

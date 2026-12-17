@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { audio } from '../platform/audio';
 import { SHIP_CLASSES } from '../core/config/ships';
 import { NATIONS } from '../core/config/nations';
 import { samplePath, type MotionState, type PathSample } from '../core/kinematics';
@@ -22,6 +23,8 @@ interface Entry {
   display: MotionState;
   /** Fortschritt der Sinkanimation in Sekunden (null = schwimmt) */
   sinking: number | null;
+  /** Untergangsgeräusch schon gespielt */
+  groaned?: boolean;
   /** Bereits als zerstört dargestellte Lafetten */
   wrecked: Set<number>;
   /** Akkumulatoren für die Partikelerzeugung */
@@ -510,6 +513,11 @@ export class WorldView {
       if (e.sinking === null) v.model.root.visible = id !== this.scopeShip;
       if (isSubmarine(e.ship)) this.updateSubmarine(e, dt, state, viewer);
       if (e.sinking !== null) {
+        if (!e.groaned) {
+          e.groaned = true;
+          // Nur bei frisch gesunkenen Schiffen (nicht beim Laden eines Spielstands)
+          if (e.sinking < 1) audio.groan(this.engine.rig.camera.position.distanceTo(v.position));
+        }
         e.sinking += dt;
         const t = e.sinking;
         const cause = e.ship.damage.sinkCause;
