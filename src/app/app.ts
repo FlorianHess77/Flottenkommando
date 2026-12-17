@@ -59,7 +59,7 @@ export class App {
       }),
       onNew: () => this.showSetup(),
       onResume: () => void this.resume(),
-      onSandbox: () => this.show(new Sandbox(this.engine, this.ui, () => this.openSettings(), () => void this.showMenu())),
+      onSandbox: () => this.show(new Sandbox(this.engine, this.ui, () => this.settings, () => this.openSettings(), () => void this.showMenu())),
       onSettings: () => this.openSettings(),
     }));
   }

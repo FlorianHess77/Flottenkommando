@@ -155,6 +155,12 @@ kommt dann der Übergabebildschirm.
 
 Am Desktop gilt: linke Maustaste dreht, rechte Maustaste verschiebt, das Mausrad zoomt.
 Im Hauptmenü gibt es außerdem die **Testfahrt**, in der man ein einzelnes Schiff in Echtzeit fährt.
+Mit **🎯 Schießen** wird sie zur **Schießübung**:
+- Es gibt dasselbe Waffenpanel wie in der Partie: Artillerie mit AP/HE, Torpedos, Wasserbomben
+  und Fernglas.
+- Man feuert auf ein wählbares Zielschiff.
+- Mit **⎈ Fahren** schaltet man zurück auf Maschinentelegraf und Ruder. Das Schiff fährt in
+  beiden Modi weiter.
 
 ## Entwicklung
 
@@ -344,6 +350,24 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
     mit dem Abstand schwächer.
   - Die Leuchtspur der Granaten ist länger und glüht von gelb-weiß nach orange aus.
   - Auch Rauch von Bränden und Nebelwänden hat jetzt einen wolkigen Rand.
+- **Schießübung (Testfahrt):**
+  - Sie läuft in Echtzeit mit derselben Spiellogik wie die Partie: Ballistik, Panzerung,
+    Schadensmodell und Torpedos.
+  - **Zielschiff:** Klasse, Nation, Entfernung (2/5/10/15 km) und Fahrt (steht/halbe/volle)
+    sind wählbar. U-Boote können auch getaucht auf Sehrohrtiefe fahren; dann treffen nur die
+    Wasserbomben.
+  - Das Ziel erscheint querab an Steuerbord auf Gegenkurs, also mit der Breitseite zum
+    Schützen. Es nimmt echten Schaden: Brände und Wassereinbruch wirken je Spielminute, und es
+    kann sinken. „⟳ Neues Ziel“ setzt ein frisches Ziel.
+  - **Waffen:** Die Munition ist unbegrenzt. Geschütze laden in Echtzeit nach, im Übungstempo
+    eine Salve je 20 s ÷ Salven pro Runde (Schlachtschiff 20 s, Zerstörer wenige Sekunden).
+    Wasserbomben laden 20 s nach. Torpedos sind sofort wieder bereit und laufen in Echtzeit.
+    Flugzeuge gibt es in der Übung nicht.
+  - Während eine Salve fliegt, steht die Zeit. Die Treffer werden beim Abfeuern berechnet, das
+    Ziel soll im Bild dort sein, wo die Granaten einschlagen.
+  - Der Zeitraffer (×4/×10) beschleunigt Fahrt, Torpedos und Nachladen. Er liegt mit „Kamera
+    folgt“ im Menü ☰, damit die obere Leiste auch auf kleinen Handys passt.
+  - Die Übung wird nicht gespeichert.
 - Der Schadensbericht zeichnet das Schiff als SVG direkt aus der Schiffskonfiguration. Neue oder
   geänderte Klassen erscheinen dort also automatisch richtig.
 - Spielstände aus Meilenstein 2/3 werden beim Laden automatisch übernommen (ohne Schäden).
