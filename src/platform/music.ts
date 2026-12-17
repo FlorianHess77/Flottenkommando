@@ -1,9 +1,13 @@
 /**
  * Dynamische Orchestermusik, live mit der Web Audio API erzeugt (keine Audiodateien).
  *
- * Ein Sequenzer plant die Noten mit kurzem Vorlauf. Es gibt fünf eigene Stücke mit eigener
+ * Ein Sequenzer plant die Noten mit kurzem Vorlauf. Es gibt sieben eigene Stücke mit eigener
  * Tonart, eigenem Tempo, Thema und Rhythmus (siehe `PIECES`). Je Stimmung passt eine Auswahl;
- * nach jedem Durchlauf (Form A-A-B-A) oder bei einem Stimmungswechsel folgt ein anderes Stück.
+ * nach jedem Durchlauf oder bei einem Stimmungswechsel folgt ein anderes Stück, die zuletzt
+ * gespielten werden gemieden. Damit es auch nach langer Spielzeit nicht eintönig wird, würfelt
+ * jeder weitere Durchlauf eine eigene Spielweise aus (`Run`): andere Tonart, leicht anderes Tempo,
+ * andere Themenstimme, anderes Ostinato und Schlagwerk, andere Form, ausgedünnte Abschnitte.
+ * In ruhiger Lage folgt manchmal ein kurzes Zwischenspiel zum Durchatmen.
  *
  * Die Musik besteht aus Ebenen, die je nach Intensität einsetzen:
  * - Streicherflächen tragen immer, in ruhigen Stücken mit Harfe.
@@ -46,7 +50,48 @@ interface Piece {
   drums: 'march' | 'gallop' | 'heart';
   /** gezupfte Harfenbegleitung (ruhige Stücke) */
   harp?: boolean;
+  /** Sonar-Pings (U-Boot-Jagd) */
+  sonar?: boolean;
+  /** Zwischenspiel: nur Fläche und vereinzelte Töne, kein Thema, kein Schlagwerk */
+  sparse?: boolean;
   moods: MusicMood[];
+}
+
+type Voice = 'horn' | 'flute' | 'strings' | 'choir';
+type Ostinato = { notes: (number | null)[]; accents: number[]; doubles?: number[] };
+
+/** Weitere Ostinato-Muster, die ein Stück bei einem Durchlauf statt seines eigenen nutzen kann */
+const OSTINATOS: Ostinato[] = [
+  { notes: [0, 0, 12, 0, 0, 12, 7, 12], accents: [0, 3, 6] },
+  { notes: [0, null, 0, 12, null, 12, 7, null], accents: [0, 3] },
+  { notes: [0, 7, 12, 7, 0, 7, 12, 7], accents: [0, 4] },
+  { notes: [0, 0, 0, 0, 0, 0, 0, 0], accents: [0, 4] },
+  { notes: [0, 12, 0, 12, 0, 12, 0, 12], accents: [0, 2, 4, 6] },
+  { notes: [0, null, null, 0, null, null, 12, null], accents: [0, 3, 6] },
+];
+
+/** Formen der Durchläufe (je Abschnitt 8 Takte) */
+const FORMS: ('A' | 'B')[][] = [
+  ['A', 'A', 'B', 'A'],
+  ['A', 'B', 'A', 'B'],
+  ['A', 'B', 'B', 'A'],
+  ['A', 'A', 'B', 'B', 'A'],
+  ['B', 'A', 'A'],
+];
+
+/** Tonart-Verschiebungen der Wiederholungen (Halbtöne) */
+const TRANSPOSE = [0, 2, -2, 3, -3, 5, -5];
+
+/** Gewählte Spielweise eines Durchlaufs */
+interface Run {
+  transpose: number;
+  tempo: number;
+  voice: Voice;
+  ost: Ostinato;
+  drums: Piece['drums'];
+  form: ('A' | 'B')[];
+  /** je Abschnitt: ausgedünnt (ohne Thema, Blech, Chor) */
+  thin: boolean[];
 }
 
 const PIECES: Piece[] = [
@@ -213,10 +258,91 @@ const PIECES: Piece[] = [
     harp: true,
     moods: ['menu', 'calm'],
   },
+  {
+    // fis-Moll, dunkel: U-Boot-Jagd mit Sonar-Pings, neapolitanischer G-Dur-Akkord
+    name: 'Tiefe',
+    bpm: 80,
+    progA: [C(42, true), C(38), C(47, true), C(37), C(42, true), C(38), C(40), C(37)],
+    progB: [C(47, true), C(45), C(38), C(37), C(47, true), C(43), C(37), C(37)],
+    theme: [
+      [[0, 66, 2], [2, 69, 1], [3, 68, 1]],
+      [[0, 66, 3], [3, 62, 1]],
+      [[0, 71, 1.5], [1.5, 69, 0.5], [2, 66, 2]],
+      [[0, 68, 4]],
+      [[0, 66, 2], [2, 73, 2]],
+      [[0, 74, 1], [1, 73, 1], [2, 69, 2]],
+      [[0, 71, 2], [2, 68, 2]],
+      [[0, 65, 4]],
+    ],
+    counter: [
+      [[0, 74, 4]],
+      [[0, 73, 2], [2, 76, 2]],
+      [[0, 74, 2], [2, 78, 2]],
+      [[0, 77, 4]],
+      [[0, 71, 2], [2, 74, 2]],
+      [[0, 74, 2], [2, 71, 2]],
+      [[0, 73, 2], [2, 77, 2]],
+      [[0, 73, 4]],
+    ],
+    themeVoice: 'strings',
+    ostinato: [0, null, null, 0, null, null, 12, null],
+    accents: [0, 3, 6],
+    drums: 'heart',
+    sonar: true,
+    moods: ['tension', 'battle'],
+  },
+  {
+    // Es-Dur, warm: Abendstimmung mit Flöte und Harfe
+    name: 'Abendwind',
+    bpm: 84,
+    progA: [C(39), C(36, true), C(44), C(46), C(39), C(43, true), C(44), C(46)],
+    progB: [C(44), C(46), C(43, true), C(36, true), C(41, true), C(46), C(39), C(46)],
+    theme: [
+      [[0, 70, 1.5], [1.5, 67, 0.5], [2, 63, 2]],
+      [[0, 67, 1], [1, 68, 1], [2, 72, 2]],
+      [[0, 72, 1.5], [1.5, 70, 0.5], [2, 68, 1], [3, 72, 1]],
+      [[0, 70, 4]],
+      [[0, 70, 1.5], [1.5, 75, 0.5], [2, 74, 1], [3, 70, 1]],
+      [[0, 70, 2], [2, 67, 2]],
+      [[0, 68, 1], [1, 72, 1], [2, 75, 1], [3, 72, 1]],
+      [[0, 74, 2], [2, 70, 2]],
+    ],
+    counter: [
+      [[0, 72, 2], [2, 75, 2]],
+      [[0, 74, 4]],
+      [[0, 70, 2], [2, 74, 2]],
+      [[0, 72, 2], [2, 67, 2]],
+      [[0, 68, 2], [2, 72, 2]],
+      [[0, 74, 2], [2, 77, 2]],
+      [[0, 75, 4]],
+      [[0, 74, 4]],
+    ],
+    themeVoice: 'flute',
+    ostinato: [0, 7, 12, 7, 0, 7, 12, 7],
+    accents: [0, 4],
+    drums: 'march',
+    harp: true,
+    moods: ['menu', 'calm'],
+  },
 ];
 
-/** Reihenfolge der Abschnitte */
-const FORM: ('A' | 'B')[] = ['A', 'A', 'B', 'A'];
+/** Zwischenspiel: getragene Fläche in d-Moll (wird transponiert), kaum Bewegung */
+const INTERLUDE: Piece = {
+  name: 'Zwischenspiel',
+  bpm: 60,
+  progA: [C(38, true), C(38, true), C(46), C(46), C(43, true), C(43, true), C(45), C(45)],
+  progB: [C(38, true), C(38, true), C(46), C(46), C(43, true), C(43, true), C(45), C(45)],
+  theme: [[], [], [], [], [], [], [], []],
+  counter: [[], [], [], [], [], [], [], []],
+  themeVoice: 'strings',
+  ostinato: [null, null, null, null, null, null, null, null],
+  accents: [],
+  drums: 'heart',
+  harp: true,
+  sparse: true,
+  moods: ['menu', 'calm', 'tension'],
+};
+
 
 const hz = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -246,6 +372,11 @@ export class Music {
   private step = 0;
   private piece: Piece = PIECES[0]!;
   private eighth = 60 / PIECES[0]!.bpm / 2;
+  private run: Run = { transpose: 0, tempo: 1, voice: 'horn', ost: { notes: PIECES[0]!.ostinato, accents: PIECES[0]!.accents }, drums: 'march', form: FORMS[0]!, thin: [false, false, false, false] };
+  /** zuletzt gespielte Stücke (die nächsten wählen möglichst andere) */
+  private recent: string[] = [];
+  /** wie oft jedes Stück schon lief (erster Durchlauf in Originaltonart) */
+  private plays = new Map<string, number>();
   private mood: MusicMood = 'menu';
   private level = 0;
   private heat = 0;
@@ -314,20 +445,52 @@ export class Music {
     return this.mood;
   }
 
-  /** Zufälliges passendes Stück, möglichst nicht das laufende. */
+  /** Zufälliges passendes Stück; die zuletzt gespielten werden gemieden. */
   private choosePiece(): Piece {
     const mood = this.effectiveMood();
     const fit = PIECES.filter((p) => p.moods.includes(mood));
     const pool = fit.length ? fit : PIECES;
+    for (const avoid of [3, 2, 1]) {
+      const list = pool.filter((p) => p !== this.piece && !this.recent.slice(-avoid).includes(p.name));
+      if (list.length) return list[Math.floor(Math.random() * list.length)]!;
+    }
     const others = pool.filter((p) => p !== this.piece);
     const list = others.length ? others : pool;
     return list[Math.floor(Math.random() * list.length)]!;
   }
 
+  /** Beginnt ein Stück und würfelt die Spielweise dieses Durchlaufs aus. */
   private startPiece(p: Piece): void {
+    const n = this.plays.get(p.name) ?? 0;
+    this.plays.set(p.name, n + 1);
+    if (!p.sparse) {
+      this.recent.push(p.name);
+      if (this.recent.length > 6) this.recent.shift();
+    }
+    const pick = <T,>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)]!;
+    const first = n === 0;
+    const voices: Voice[] = ['horn', 'flute', 'strings', 'choir'];
+    const drumKinds: Piece['drums'][] = p.bpm < 90 ? ['march', 'heart'] : ['march', 'gallop', 'heart'];
+    const form = p.sparse ? ['A' as const] : first ? FORMS[0]! : pick(FORMS);
+    this.run = {
+      transpose: first || p.sparse ? (p.sparse ? pick(TRANSPOSE) : 0) : pick(TRANSPOSE.slice(1)),
+      tempo: first ? 1 : 0.94 + Math.random() * 0.12,
+      voice: first || Math.random() < 0.45 ? p.themeVoice : pick(voices),
+      ost: first || p.doubles || Math.random() < 0.5 ? { notes: p.ostinato, accents: p.accents, doubles: p.doubles } : pick(OSTINATOS),
+      drums: first || Math.random() < 0.6 ? p.drums : pick(drumKinds),
+      form,
+      // ab und zu ein ausgedünnter Abschnitt zum Durchatmen (nie der erste)
+      thin: form.map((_, i) => !first && i > 0 && Math.random() < 0.2),
+    };
     this.piece = p;
-    this.eighth = 60 / p.bpm / 2;
+    this.eighth = 60 / (p.bpm * this.run.tempo) / 2;
     this.step = 0;
+  }
+
+  /** Name des laufenden Stücks samt Spielweise (für Tests) */
+  get runInfo(): string {
+    const r = this.run;
+    return `${this.piece.name} ${r.transpose >= 0 ? '+' : ''}${r.transpose} ×${r.tempo.toFixed(2)} ${r.voice} ${r.drums} ${r.form.join('')}`;
   }
 
   private tick(): void {
@@ -339,15 +502,18 @@ export class Music {
       // Stückwechsel nur auf Taktgrenzen: am Formende oder wenn das Stück nicht mehr passt
       if (this.step % BAR === 0) {
         const bars = this.step / BAR;
-        const end = bars >= FORM.length * 8;
-        const misfit = !this.piece.moods.includes(this.effectiveMood()) && this.effectiveMood() !== 'off' && bars % 2 === 0;
+        const end = bars >= this.run.form.length * 8;
+        const mood = this.effectiveMood();
+        const misfit = !this.piece.moods.includes(mood) && mood !== 'off' && bars % 2 === 0;
         if (end || (misfit && bars > 0)) {
           const was = this.piece;
-          this.startPiece(this.choosePiece());
+          // Nach einem Stück in ruhiger Lage manchmal ein kurzes Zwischenspiel
+          const breathe = end && !was.sparse && mood !== 'battle' && this.heat < 0.3 && Math.random() < 0.35;
+          this.startPiece(breathe ? INTERLUDE : this.choosePiece());
           // Übergang: Beckenschlag und Pauke, wenn schon etwas los ist
-          if (this.piece !== was && this.level > 0.4) {
+          if (this.piece !== was && this.level > 0.4 && !this.piece.sparse) {
             this.crash(this.nextTime, 0.09);
-            this.timpani(this.nextTime, this.piece.progA[0]!.root + 12, 0.2);
+            this.timpani(this.nextTime, this.piece.progA[0]!.root + this.run.transpose + 12, 0.2);
           }
         }
       }
@@ -359,79 +525,91 @@ export class Music {
 
   private schedule(step: number, t: number): void {
     const P = this.piece;
+    const R = this.run;
     const E = this.eighth;
+    const T = R.transpose;
     // Intensität: Grundstimmung oder Kampfhitze, weich nachgeführt
     if (this.heatHold > 0) this.heatHold -= E;
     else this.heat = Math.max(0, this.heat - E / 22);
     const target = this.mood === 'off' ? 0 : Math.max(MOOD_LEVEL[this.mood], this.heat);
     this.level += (target - this.level) * 0.04;
-    const L = this.level;
-    if (this.mood === 'off' && L < 0.03) return;
+    if (this.mood === 'off' && this.level < 0.03) return;
     if (t < this.stingerUntil) return;
 
     const barIndex = Math.floor(step / BAR);
     const e = step % BAR;
-    const si = Math.floor(barIndex / 8) % FORM.length;
-    const section = FORM[si]!;
+    const si = Math.floor(barIndex / 8) % R.form.length;
+    const section = R.form[si]!;
+    const thin = R.thin[si] === true || P.sparse === true;
+    // Dynamik: ausgedünnte Abschnitte etwas leiser, letzter Abschnitt etwas voller
+    const L = Math.max(0, Math.min(1, this.level + (thin ? -0.12 : 0) + (si === R.form.length - 1 && R.form.length > 2 ? 0.05 : 0)));
     const bar = barIndex % 8;
-    const ch = (section === 'A' ? P.progA : P.progB)[bar]!;
+    const raw = (section === 'A' ? P.progA : P.progB)[bar]!;
+    const ch: Chord = { root: raw.root + T, minor: raw.minor };
     const chord = voicing(ch);
     const fade = Math.min(1, L * 4);
 
     // Streicherfläche: ganzer Takt, Grundton eine Oktave tiefer
     if (e === 0) {
-      const vel = 0.10 + 0.08 * L;
+      const vel = (0.10 + 0.08 * L) * (P.sparse ? 0.8 : 1);
       for (const n of chord) this.strings(t, n, BAR * E, vel * fade);
       this.strings(t, ch.root + 12, BAR * E, vel * 0.9 * fade);
-      if (L > 0.6) for (const n of chord) this.choir(t, n + 12, BAR * E, 0.05 * (L - 0.5) * 2);
+      if (L > 0.6 && !thin) for (const n of chord) this.choir(t, n + 12, BAR * E, 0.05 * (L - 0.5) * 2);
     }
 
-    // Harfe: gebrochener Akkord in Achteln
-    if (P.harp && L < 0.75) {
+    // Harfe: gebrochener Akkord in Achteln (im Zwischenspiel nur vereinzelt)
+    if (P.harp && L < 0.75 && (!P.sparse || (e % 3 === 0 && Math.random() < 0.5))) {
       const arp = [chord[0]!, chord[1]!, chord[2]!, chord[0]! + 12, chord[1]! + 12, chord[2]!, chord[1]!, chord[0]!];
       this.harp(t, arp[e]! + 12, (e === 0 ? 0.07 : 0.045) * Math.max(0.4, fade));
     }
 
-    // Thema in den A-Teilen: erst das eigentliche Instrument, im zweiten A Solostreicher,
-    // im letzten A mit Oktavverdopplung
+    // Sonar: Ping alle zwei Takte
+    if (P.sonar && e === 0 && bar % 2 === 0) this.sonar(t, 0.05 + 0.03 * L);
+
+    // Thema in den A-Teilen: im zweiten Abschnitt mit anderer Stimme, im letzten mit Verdopplung
     const calmMood = this.mood === 'menu' || this.mood === 'calm';
-    const themeOn = section === 'A' && (calmMood || L > 0.55);
+    const themeOn = section === 'A' && !thin && (calmMood || L > 0.55);
     if (themeOn) {
-      for (const [beat, m, dur] of P.theme[bar]!) {
+      for (const [beat, m0, dur] of P.theme[bar]!) {
         if (Math.round(beat * 2) !== e) continue;
+        const m = m0 + T;
         const d = dur * 2 * E;
-        const voice = si === 1 && P.themeVoice !== 'strings' ? 'strings' : P.themeVoice;
+        const last = si === R.form.length - 1 && si > 0;
+        const voice: Voice = si === 1 && R.voice !== 'strings' ? 'strings' : R.voice;
         if (voice === 'horn') this.brass(t, m, d, 0.10 + 0.08 * L);
         else if (voice === 'flute') this.flute(t, m + 12, d, 0.08 + 0.05 * L);
+        else if (voice === 'choir') { this.choir(t, m + 12, d, 0.07 + 0.04 * L); this.strings(t, m, d, 0.05, true); }
         else this.strings(t, m + (P.themeVoice === 'strings' ? 0 : 12), d, 0.09 + 0.06 * L, true);
-        if (si === 3 && L > 0.6) this.brass(t, m + 12, d, 0.05);
-        if (si === 3 && L > 0.85) this.brass(t, m - 12, d, 0.06);
+        if (last && L > 0.6) this.brass(t, m + 12, d, 0.05);
+        if (last && L > 0.85) this.brass(t, m - 12, d, 0.06);
       }
     }
-    if (section === 'B' && L > 0.2) {
-      for (const [beat, m, dur] of P.counter[bar]!) {
+    if (section === 'B' && L > 0.2 && !P.sparse) {
+      for (const [beat, m0, dur] of P.counter[bar]!) {
         if (Math.round(beat * 2) !== e) continue;
+        const m = m0 + T;
         const d = dur * 2 * E;
-        if (P.themeVoice === 'flute') this.flute(t, m + 12, d, 0.06 + 0.04 * L);
+        if (R.voice === 'flute') this.flute(t, m + 12, d, 0.06 + 0.04 * L);
+        else if (R.voice === 'horn' && thin) this.brass(t, m - 12, d, 0.07);
         else this.strings(t, m, d, 0.07 + 0.05 * L, true);
       }
     }
 
     // Ostinato
-    if (L > 0.32) {
-      const off = P.ostinato[e];
+    if (L > 0.32 && !P.sparse) {
+      const off = R.ost.notes[e];
       if (off !== null && off !== undefined) {
-        const accent = P.accents.includes(e);
+        const accent = R.ost.accents.includes(e);
         const vel = (accent ? 0.16 : 0.09) * Math.min(1, (L - 0.3) * 3);
         this.spiccato(t, ch.root + off, vel);
-        if (P.doubles?.includes(e)) this.spiccato(t + E / 2, ch.root + off, vel * 0.8);
+        if (R.ost.doubles?.includes(e)) this.spiccato(t + E / 2, ch.root + off, vel * 0.8);
       }
     }
 
     // Schlagwerk
-    if (L > 0.38) {
+    if (L > 0.38 && !P.sparse) {
       const k = Math.min(1, (L - 0.33) * 2.5);
-      if (P.drums === 'march') {
+      if (R.drums === 'march') {
         if (e === 0) this.timpani(t, ch.root + 12, 0.22 * k);
         if (L > 0.65 && (e === 3 || e === 6)) this.timpani(t, ch.root + 12, 0.14);
         if (L > 0.7 && (e === 0 || e === 3 || e === 6)) this.bigDrum(t, 0.28 * Math.min(1, (L - 0.65) * 3));
@@ -439,7 +617,7 @@ export class Music {
           // Marschtrommel-Wirbel zum Taktende
           for (let j = 0; j < 4; j++) this.snare(t + j * E / 2, 0.05 + 0.025 * j);
         }
-      } else if (P.drums === 'gallop') {
+      } else if (R.drums === 'gallop') {
         if (e === 0 || e === 4) this.timpani(t, ch.root + 12, 0.2 * k);
         if (L > 0.6 && e % 2 === 0) this.bigDrum(t, 0.22 * Math.min(1, (L - 0.55) * 3));
         if (L > 0.75 && e % 2 === 1) this.snare(t, 0.04);
@@ -454,13 +632,13 @@ export class Music {
     }
 
     // Blechbläser-Akzente
-    if (L > 0.72 && (e === 0 || e === 3) && !themeOn) {
+    if (L > 0.72 && (e === 0 || e === 3) && !themeOn && !thin) {
       for (const n of chord) this.brass(t, n, E * 1.6, 0.06 + 0.06 * (L - 0.7));
     }
 
     // Beckenschwall in den nächsten Abschnitt
-    if (L > 0.65 && bar === 7 && e === 4) this.cymbal(t, 4 * E, 0.08);
-    if (L > 0.65 && bar === 0 && e === 0 && barIndex > 0) this.crash(t, 0.1);
+    if (L > 0.65 && bar === 7 && e === 4 && !P.sparse) this.cymbal(t, 4 * E, 0.08);
+    if (L > 0.65 && bar === 0 && e === 0 && barIndex > 0 && !P.sparse) this.crash(t, 0.1);
   }
 
   // ---- Motive -------------------------------------------------------------------
@@ -672,6 +850,22 @@ export class Music {
       o.connect(og).connect(f);
       o.start(t);
       o.stop(t + 1.7);
+    }
+  }
+
+  /** Sonar-Ping mit Echo */
+  private sonar(t: number, vel: number): void {
+    const ctx = this.ctx!;
+    for (const [dt, a] of [[0, 1], [0.7, 0.35], [1.4, 0.12]] as const) {
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = 1180;
+      const g = ctx.createGain();
+      this.env(g, t + dt, vel * a, 0.005, 0.02, 1.1);
+      o.connect(g);
+      this.out(g, 0.9);
+      o.start(t + dt);
+      o.stop(t + dt + 1.3);
     }
   }
 

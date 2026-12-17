@@ -499,20 +499,34 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
     Sie kommen leicht verzögert an (Schalllaufzeit, gedeckelt).
   - Ein künstlicher Hall gibt dem Meer Weite: Faltung mit einer erzeugten Impulsantwort von
     2,8 s.
-- **Musik** (`src/platform/music.ts`): ebenfalls live erzeugt. **Fünf eigene Stücke**, jedes
-  mit eigener Tonart, eigenem Tempo, Thema, Ostinato-Rhythmus und Schlagwerk, Form A-A-B-A:
+- **Musik** (`src/platform/music.ts`): ebenfalls live erzeugt. **Sieben eigene Stücke**, jedes
+  mit eigener Tonart, eigenem Tempo, Thema, Ostinato-Rhythmus und Schlagwerk:
   - *Flottenmarsch* (d-Moll, 100 BPM, Horn, 3-3-2-Ostinato): Menü, Spannung, Gefecht.
   - *Nebel* (a-Moll, 72 BPM, Flöte über Harfe, Herzschlag-Trommel): Menü, ruhig, Spannung.
   - *Angriff* (e-Moll, 116 BPM, galoppierendes Ostinato, heroisches Blech): nur Gefecht.
   - *Wache* (c-Moll, 88 BPM, pochender Achtelpuls, Solostreicher): Spannung, Gefecht.
   - *Heimkehr* (F-Dur, 92 BPM, Horn mit Harfe): Menü, ruhig.
-  - Nach jedem Durchlauf (ca. 1–1½ min) folgt ein anderes passendes Stück. Passt das laufende
-    Stück nicht mehr zur Stimmung (auch wenn Kampfhitze sie zum Gefecht macht), wird an der
-    nächsten Zwei-Takt-Grenze gewechselt, ab mittlerer Intensität mit Beckenschlag und Pauke.
-  - Variation innerhalb eines Stücks: im zweiten A-Teil spielen Solostreicher das Thema, im
-    letzten A-Teil mit Oktavverdopplung im Blech.
-  - Instrumente: Streicher, Horn/Blech, Flöte, Harfe, Bass-Ostinato, Pauken, große Trommel,
-    Marschtrommel, Chor und Becken.
+  - *Tiefe* (fis-Moll, 80 BPM, Sonar-Pings mit Echo, dunkler neapolitanischer Akkord):
+    Spannung, Gefecht.
+  - *Abendwind* (Es-Dur, 84 BPM, Flöte und Harfe): Menü, ruhig.
+  - Nach jedem Durchlauf folgt ein anderes passendes Stück; die letzten drei werden gemieden.
+    Passt das laufende Stück nicht mehr zur Stimmung (auch wenn Kampfhitze sie zum Gefecht
+    macht), wird an der nächsten Zwei-Takt-Grenze gewechselt, ab mittlerer Intensität mit
+    Beckenschlag und Pauke.
+  - **Gegen Eintönigkeit bei langen Partien:** Der erste Durchlauf eines Stücks klingt im
+    Original (Form A-A-B-A). Jeder weitere würfelt eine eigene Spielweise aus:
+    - andere Tonart (±2, ±3 oder ±5 Halbtöne) und Tempo ±6 %
+    - Thema in anderer Stimme (Horn, Flöte, Solostreicher oder Chor)
+    - anderes Ostinato-Muster (6 Varianten) und anderes Schlagwerk
+    - andere Form (A-A-B-A, A-B-A-B, A-B-B-A, A-A-B-B-A oder B-A-A)
+    - mit 20 % Wahrscheinlichkeit je Abschnitt ein ausgedünnter, leiserer Teil ohne Thema,
+      Blech und Chor
+  - In ruhiger Lage folgt nach einem Stück mit 35 % Wahrscheinlichkeit ein **Zwischenspiel**
+    (8 Takte, 60 BPM): nur Streicherfläche und vereinzelte Harfentöne, in zufälliger Tonart.
+  - Variation innerhalb eines Durchlaufs: im zweiten Abschnitt spielen Solostreicher das Thema,
+    im letzten Abschnitt mit Oktavverdopplung im Blech.
+  - Instrumente: Streicher, Horn/Blech, Flöte, Harfe, Chor, Bass-Ostinato, Pauken, große
+    Trommel, Marschtrommel, Becken und Sonar.
   - **Dynamisch:** Die Ebenen setzen nach Intensität ein. Die Grundstimmung kommt vom
     Bildschirm: Menü mit Thema, Übergabe ruhig, Planen/Feuern spannungsvoll, Rundenende-Sequenz
     episch.
