@@ -1,12 +1,14 @@
 import { music } from './music';
+import { PROFILES, type ProfileName } from './soundProfiles';
+import { synthesize } from './resynth';
 
 /**
- * Klangerzeugung mit der Web Audio API. Alle Geräusche werden synthetisiert (keine
- * Audiodateien).
- * - Geschütze bestehen aus Schichten: scharfer Knall, Druckwelle, tiefes Wummern und
- *   ein langes Donnergrollen.
- * - Fontänen klingen nach Wassermasse und herabfallender Gischt.
- * - Explosionen haben einen Nachhall mit Knistern.
+ * Klangerzeugung mit der Web Audio API, ohne Audiodateien.
+ * - Geschützdonner, Treffer, Explosionen und Fontänen werden beim Start aus Klangprofilen
+ *   echter Aufnahmen nachgebildet (siehe `soundProfiles.ts`, `resynth.ts`). Je Klang gibt es
+ *   zwei Varianten; Tonhöhe/Länge folgen Kaliber bzw. Größe.
+ * - Bis diese Puffer fertig sind, springen die rein synthetischen Schichten ein (Knall,
+ *   Druckwelle, Wummern, Donnergrollen).
  * - Dazu kommen pfeifende Granaten im Anflug, ein metallischer Abpraller, das Ächzen
  *   sinkender Schiffe und ein Pressluftstoß beim Torpedoausstoß.
  * Ein künstlicher Hall (Faltung mit erzeugter Impulsantwort) gibt dem Meer Weite. Ferne
@@ -28,6 +30,7 @@ class Audio {
   private musicVolume = 0.5;
   private muted = 0;
   private lastPlay = new Map<string, number>();
+  private samples = new Map<ProfileName, AudioBuffer[]>();
 
   /** Beim ersten Fingertipp aufrufen (Browser erlauben Ton erst nach einer Geste). */
   unlock(): void {
@@ -85,6 +88,60 @@ class Audio {
     musicOut.connect(this.master);
     music.setVolume(this.musicVolume);
     music.attach(ctx, musicOut, this.reverb, this.white);
+    void this.renderSamples();
+  }
+
+  /**
+   * Erzeugt die nachgebildeten Aufnahmen stückweise im Hintergrund (je Klang ein Rechenschritt,
+   * dazwischen bekommt die Oberfläche Luft). 24 kHz reichen für Donner und Gischt.
+   */
+  private async renderSamples(): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const rate = 24000;
+    const order: ProfileName[] = ['gunMedium', 'gunLarge', 'shellHit', 'splash', 'gunHeavy', 'bigBoom'];
+    for (const seed of [1, 2]) {
+      for (const name of order) {
+        await new Promise((r) => setTimeout(r, 30));
+        try {
+          const data = synthesize(PROFILES[name], rate, seed * 7919 + name.length);
+          const buf = ctx.createBuffer(1, data.length, rate);
+          buf.getChannelData(0).set(data);
+          const list = this.samples.get(name) ?? [];
+          list.push(buf);
+          this.samples.set(name, list);
+        } catch {
+          return;
+        }
+      }
+    }
+  }
+
+  /** Ist eine nachgebildete Aufnahme verfügbar? */
+  private has(name: ProfileName): boolean {
+    return (this.samples.get(name)?.length ?? 0) > 0;
+  }
+
+  /**
+   * Spielt eine nachgebildete Aufnahme. `rate` < 1 macht sie tiefer und länger (größeres
+   * Kaliber); `air` dämpft die Höhen mit der Entfernung.
+   */
+  private sample(name: ProfileName, t: number, amp: number, rate: number, air: number, wet: number): void {
+    const list = this.samples.get(name);
+    if (!list?.length) return;
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = list[Math.floor(Math.random() * list.length)]!;
+    src.playbackRate.value = rate * (0.96 + Math.random() * 0.08);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 500 + 11000 * air * air;
+    f.Q.value = 0.5;
+    const g = ctx.createGain();
+    g.gain.value = amp;
+    src.connect(f).connect(g);
+    this.route(g, wet);
+    src.start(t);
   }
 
   /** Lautstärke der Effekte (0 … 1) */
@@ -213,6 +270,21 @@ class Audio {
     if (!s) return;
     const k = Math.min(1, caliber / 400);
     const { t, amp, air, wet } = s;
+    if (this.has('gunMedium')) {
+      if (caliber >= 250 && this.has('gunLarge')) {
+        // schwere Artillerie: zwei Aufnahmen im Wechsel, tiefer je größer
+        const name: ProfileName = this.has('gunHeavy') && Math.random() < 0.4 ? 'gunHeavy' : 'gunLarge';
+        this.sample(name, t, amp * 1.1, 1.05 - Math.min(0.25, (caliber - 250) / 600), air, wet);
+      } else {
+        // Mittelartillerie bis Flak: höher und kürzer je kleiner
+        this.sample('gunMedium', t, amp * (0.3 + 0.8 * k), Math.max(0.9, Math.min(1.7, 1 + (152 - caliber) / 220)), air, wet * 0.8);
+      }
+      // etwas zusätzlicher Druck im Bauch
+      this.thump(t, amp * (0.25 + 0.4 * k), 110 - 60 * k, 32, 0.35 + 0.5 * k, wet * 0.4);
+      music.excite(0.55 + 0.45 * k);
+      music.duck(0.25 + 0.35 * k * amp);
+      return;
+    }
     // Knall (verliert sich mit der Entfernung)
     this.burst(t, amp * (0.35 + 0.3 * k) * air, 'highpass', 2200, 0.002, 0.07 + 0.05 * k, 0.7, wet * 0.5, true);
     // Druckwelle
@@ -230,6 +302,11 @@ class Audio {
     if (!s) return;
     const k = Math.min(1, caliber / 400);
     const { t, amp, air, wet } = s;
+    if (this.has('splash')) {
+      this.sample('splash', t, amp * (0.45 + 0.5 * k), 1.35 - 0.5 * k, air, wet);
+      this.thump(t, amp * (0.2 + 0.3 * k), 90, 40, 0.3 + 0.3 * k, wet * 0.4);
+      return;
+    }
     // dumpfer Einschlag ins Wasser
     this.thump(t, amp * (0.25 + 0.35 * k), 90, 40, 0.3 + 0.3 * k, wet * 0.4);
     // aufschießende Wassermasse
@@ -243,6 +320,15 @@ class Audio {
     if (!s) return;
     const k = Math.min(1, size / 30);
     const { t, amp, air, wet } = s;
+    if (this.has('shellHit')) {
+      // Granateinschlag; bei großen Explosionen zusätzlich die lange Detonation
+      this.sample('shellHit', t, amp * (0.7 + 0.3 * k), 1.15 - 0.3 * k, air, wet);
+      if (k > 0.45 && this.has('bigBoom')) this.sample('bigBoom', t + 0.04, amp * (0.4 + 0.6 * k), 1.1 - 0.25 * k, air, wet + 0.1);
+      this.thump(t, amp * (0.4 + 0.4 * k), 85, 24, 0.7 + 0.9 * k, wet * 0.5);
+      music.excite(0.6 + 0.4 * k);
+      music.duck(0.3 + 0.4 * k * amp);
+      return;
+    }
     this.burst(t, amp * (0.4 + 0.2 * k) * air, 'highpass', 1800, 0.002, 0.12, 0.7, wet * 0.5, true);
     this.burst(t, amp * (0.65 + 0.35 * k), 'lowpass', 700 * (0.4 + 0.6 * air), 0.01, 1.3 + 1.8 * k, 0.7, wet, false, 90);
     this.thump(t, amp * (0.7 + 0.4 * k), 85, 24, 0.9 + 1 * k, wet * 0.6);

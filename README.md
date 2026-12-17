@@ -10,7 +10,7 @@ für **Android** (Chrome). Auf dem iPhone über Safari läuft sie ebenfalls. 2�
 > Wetter, Tageszeit, Nebel des Krieges und Rauchschirmen sowie Flugzeugträgern mit
 > Torpedobombern, Sturzkampfbombern, Jägern und Flak. Am Rundenende laufen Torpedos und
 > Flugzeuge in einer eigenen Zwischensequenz mit Torpedokamera; am Ende der Partie gibt es einen
-> Video-Rückblick der ganzen Schlacht. Dazu Anleitung, Einsteigerhinweise und synthetisierter Ton.
+> Video-Rückblick der ganzen Schlacht. Dazu Anleitung, Einsteigerhinweise und Ton nach echten Aufnahmen.
 
 ## Spielen
 
@@ -457,12 +457,25 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   Trefferlöcher als Treffer „Runde 0“ übernommen.
 - Das Video enthält nur die 3D-Szene (ohne Bedienleisten). Format WebM (VP9/VP8), 30 Bilder/s;
   Chrome auf Android kann es teilen oder speichern.
-- **Ton:** komplett mit Web Audio synthetisiert (Rauschen und Oszillatoren, keine Audiodateien).
+- **Ton:** komplett mit Web Audio erzeugt, ohne Audiodateien im Spiel.
   Er startet erst nach der ersten Berührung (Browser-Vorgabe).
-  - Geschütze bestehen aus Schichten: Knall, Druckwelle, Wummern und bei schweren Kalibern ein
-    langes Donnergrollen.
-  - Fontänen: dumpfer Einschlag, aufschießende Wassermasse, danach zurückfallende Gischt.
-  - Explosionen: Knall, Grollen und Knistern.
+  - **Geschütze, Treffer, Explosionen und Fontänen sind echten Aufnahmen nachgebildet.**
+    - Quellen (alle CC0 / gemeinfrei): SSE Library der USC (8-Zoll- und 6-Zoll-Schiffsgeschütz,
+      schwere Kanone mit Hall), Red Library der USC (Granateinschläge, große Explosion) und
+      OpenGameArt, Thimras „Battle at sea“ (Fehlschuss ins Wasser).
+    - Die Aufnahmen selbst werden nicht mitgeliefert. Ein Analyseskript hat daraus Klangprofile
+      gemacht (`src/platform/soundProfiles.ts`, zusammen ca. 48 KB): Energie in 28 Frequenzbändern
+      über die Zeit plus Lautstärkehülle in 5-ms-Schritten. Ein Bandsperren-Loch der alten
+      Bandaufnahmen bei 450 Hz wurde dabei geglättet.
+    - `src/platform/resynth.ts` erzeugt daraus beim Start Rauschen mit genau diesem Klangbild
+      (Kurzzeit-Spektren mit Zufallsphase, Overlap-Add, danach Hülle aufprägen). Zwei Varianten
+      je Klang bei 24 kHz, stückweise im Hintergrund (am Rechner ca. 1,3 s).
+    - Kaliber ab 250 mm nutzen die schweren Aufnahmen, kleinere das 6-Zoll-Geschütz. Größeres
+      Kaliber spielt tiefer und länger, kleineres höher und kürzer, jeweils ±4 % Zufall. Ein
+      zusätzlicher tiefer Sinus-Stoß gibt Druck im Bauch.
+    - Treffer nutzen den Granateinschlag; große Explosionen legen die lange Detonation darüber.
+    - Bis die Puffer fertig sind, springen die alten synthetischen Schichten ein (Knall,
+      Druckwelle, Wummern, Donnergrollen bzw. Wassermasse und Gischt).
   - Weitere Geräusche: Abpraller mit metallischem Klingen und Querschläger-Heulen, pfeifende
     Granate kurz vor dem Einschlag (einmal je Salve), Ächzen und Luftblasen sinkender Schiffe,
     Pressluftstoß beim Torpedoausstoß.
