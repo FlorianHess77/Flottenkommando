@@ -6,12 +6,12 @@ import { samplePath, type MotionState, type PathSample } from '../core/kinematic
 import type { GameState, PlayerId, ShipState } from '../core/state';
 import type { Engine } from './engine';
 import { PathRibbon } from './pathRibbon';
+import { floatAttitude } from './attitude';
 import { ShipView, toWorld } from './shipView';
 import { ParticleSystem } from './particles';
 import { attachDecal, detachDecal, disposeDecalBatches, holeKey } from './decals';
 import { floodFraction, listDegrees, trimDegrees } from '../core/damage';
 import { windVector } from '../core/state';
-import { DEG } from '../core/units';
 import { canDetect, isSubmarine, sonarContact } from '../core/underwater';
 import { TorpedoLayer } from './torpedoes';
 import { AircraftLayer } from './aircraft';
@@ -545,9 +545,10 @@ export class WorldView {
       } else {
         // Schlagseite, Vertrimmung und Absinken durch Wassereinbruch (weich nachgeführt)
         const k = Math.min(1, dt * 0.8);
-        v.listAngle += (-listDegrees(e.ship) * DEG - v.listAngle) * k;
-        v.trimAngle += (-trimDegrees(e.ship) * DEG - v.trimAngle) * k;
-        v.sink += (Math.min(1, floodFraction(e.ship)) * spec.freeboard * 0.55 + e.depthShown - v.sink) * Math.max(k, Math.min(1, dt * 3));
+        const t = floatAttitude(spec.length, spec.beam, spec.freeboard, Math.min(1, floodFraction(e.ship)), listDegrees(e.ship), trimDegrees(e.ship));
+        v.listAngle += (t.list - v.listAngle) * k;
+        v.trimAngle += (t.trim - v.trimAngle) * k;
+        v.sink += (t.sink + e.depthShown - v.sink) * Math.max(k, Math.min(1, dt * 3));
       }
       if (!e.ship.sunk && e.ship.damage.fires.length > 0) this.emitFires(e, dt, state);
       v.update(e.display, dt, time);
@@ -755,3 +756,5 @@ export class WorldView {
 }
 
 export { toWorld };
+
+

@@ -60,7 +60,7 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    **Höhe** (Rohrerhöhung, ±0,5° / ±0,02°) einstellen; die Knöpfe lassen sich gedrückt halten
    und werden dabei schneller. Die
    dünne rote Linie (1,2 km) zeigt nur die Schussrichtung (immer gleich lang, sie verrät die Weite nicht). Antippen
-   eines Gegners richtet die Seite auf ihn aus. **FEUER!** schießt eine Salve; die Kamera folgt den
+   eines Gegners richtet die Seite auf ihn aus (nicht im Fernglas: dort zielt man nur mit der roten Linie). **FEUER!** schießt eine Salve; die Kamera folgt den
    Granaten (überspringbar). Jede Gruppe hat pro Zug eine begrenzte Zahl Salven. Die eigenen
    Einschläge bleiben als Markierungen stehen (orange = Treffer, weiß = Fehlschuss), so dass man sich
    wie bei echtem Einschießen herantasten kann. Sie erscheinen erst, wenn die Granate einschlägt. Dann **Zug beenden ✓** (oben rechts).
@@ -100,8 +100,12 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    Brände, Trefferlöcher, zerstörte Türme, Maschine, Ruder und Schlagseite auf einen Blick. Dort wählst du den **Schwerpunkt der Schadenskontrolle**: Ausgewogen,
    Brände, Lecks oder Reparatur. Der Bericht zeigt **alle Treffer** der Partie als Symbole im
    Seitenriss und in der Draufsicht (Granate, Bombe, Torpedo, Wasserbombe, Kollision; die der
-   letzten Runde gelb umrandet) und darunter die aufklappbare Liste „Alle Treffer“ mit Runde,
-   Waffe, Ort, Wirkung, Schaden und Schütze.
+   letzten Runde gelb umrandet) und darunter das aufklappbare **Protokoll** mit Runde,
+   Waffe, Ort, Wirkung, Schaden und Schütze. Dazwischen stehen grün die **Reparaturen** des
+   Rundenendes: Brand gelöscht oder eingedämmt, Leck (teilweise) abgedichtet, gelenztes Wasser,
+   Gegenfluten, Maschinenleistung, Feuerleitung und Ruder.
+   **Versenkte Schiffe** stehen im Infopanel unter „Versenkt“ (⚓ Name). Ein Tipp öffnet ihren
+   Abschlussbericht: derselbe Bericht mit Runde und Ursache des Untergangs, ohne Schadenskontrolle.
 8. **Wetter und Sicht:** Beim Einrichten der Partie wählst du Wetter (Klar, Bewölkt, Regen, Nebel,
    Sturm oder Zufall), Tageszeit (Morgengrauen, Tag, Abenddämmerung, Nacht oder Zufall) und ob der
    **Nebel des Krieges** gilt (Standard: an). Dann siehst du Gegner nur in Sichtweite deiner Schiffe
@@ -157,7 +161,7 @@ kommt dann der Übergabebildschirm.
 | Doppeltipp auf ein Schiff | Kamera fokussiert das Schiff |
 | **🔭 Fernglas** (Feuerphase) | Vergrößerter Blick von der Brücke: wischen schaut umher, zwei Finger / Mausrad zoomen (4–24×). Es richtet nichts aus – gezielt wird wie immer mit Seite/Höhe und der Linie; läuft die Linie aus dem Bild, folgt das Glas. Der Entfernungsmesser zeigt das Schiff im Fadenkreuz |
 | **⌖ Zum Schiff** | Erscheint oben mittig, wenn die Kamera weit herausgezoomt oder weggeschoben ist (auch in der Karte): zurück zum gewählten Schiff |
-| **Karte** | Übersichtskarte von oben (Norden oben, 1-km-Gitter) |
+| **Karte** | Übersichtskarte von oben (Norden oben, 1-km-Gitter). Erneut tippen kehrt zum gewählten Schiff zurück |
 | **☰** / Android-Zurück-Taste | Pausenmenü (Einstellungen, Hauptmenü) |
 
 Am Desktop gilt: linke Maustaste dreht, rechte Maustaste verschiebt, das Mausrad zoomt.
@@ -322,6 +326,16 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   Bereich arbeitet etwa 1,8- bis 2-mal so gut, die anderen nur halb so gut. Gegenfluten verringert die
   Schlagseite, kostet aber Auftrieb. Zerstörte Lafetten und verlorene Struktur lassen sich nicht
   reparieren.
+- Reparaturprotokoll: Jede wirksame Maßnahme am Rundenende wird mit Runde und Menge gespeichert
+  (höchstens 400 Einträge, `damage.repairLog`). Ins Protokoll kommen nur spürbare Änderungen:
+  Pumpen und Maschine ab 1 Prozentpunkt, Feuerleitung ab 1 % weniger Streuung, Gegenfluten wie die
+  Meldung ab 1 % des Auftriebs. Ältere Spielstände bekommen eine leere Liste. Die Spielstand-Version
+  bleibt 8, weil nur ein Feld ergänzt wird.
+- Schwimmlage beschädigter Schiffe (`render/attitude.ts`): Schlagseite und Vertrimmung werden für
+  die Darstellung so begrenzt, dass die tiefste Stelle (Bugspitze, Bordkante) höchstens 75 % des
+  Freibords unter Wasser liegt, bei vollgelaufenem Schiff bis 105 %. Vorher sah ein Schiff mit
+  20° Schlagseite halb versunken aus, obwohl es laut Schadensmodell noch sicher schwimmt. Die
+  Winkel werden dabei gemeinsam verkleinert, die Richtung bleibt gleich.
 - Sinkt ein Schiff durch Brand oder Wasser, bekommt der Spieler die Tonnage, der es zuletzt getroffen hat.
 - Sinkarten sind sichtbar unterschiedlich: Kentern (rollt auf die Seite, geht kieloben unter),
   Vollaufen (sackt langsam über den Bug oder das Heck weg), Munitionsexplosion (riesige Explosion,
@@ -583,7 +597,11 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   auch ohne Zielhilfe vermessen. Der Entfernungsmesser zeigt das sichtbare Schiff im Fadenkreuz
   auf 50 m gerundet – das entspricht den optischen Entfernungsmessern der Zeit und verrät nichts,
   was man nicht ohnehin sieht. Mit eingeschalteter Granatenkamera schließt sich das Fernglas beim
-  Feuern; ohne sie beobachtet man die Einschläge im Glas.
+  Feuern; ohne sie beobachtet man die Einschläge im Glas. Beim Schließen übernimmt die
+  Orbitkamera Blickrichtung und Standort des Glases. Sie dreht den kürzesten Weg und blendet das
+  Sichtfeld weich auf 50° zurück. Vorher sprang sie je nach Blickrichtung zur alten Stellung
+  zurück und drehte teils fast einmal im Kreis. Im Fernglas wählt Antippen kein Ziel mehr, damit
+  ein Wischer zum Umsehen nicht versehentlich die Richtung verstellt.
 - Qualitätsstufen ändern Pixeldichte (1 / 1,5 / 2), Antialiasing, Feinheit des Meeresgitters und
   die Kräuselwellen.
 - Keine Schatten (zu teuer auf Mittelklasse-Handys).
@@ -599,6 +617,12 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
     Treffereinträge, statt sie tief zu kopieren. Jede Zieländerung – auch jedes Wischen im
     Fernglas-Zielen – erzeugt einen neuen Spielstand; im späten 4-Spieler-Gefecht sinkt das von 4,2 ms
     auf 0,3 ms.
+  - Torpedos: Alle Torpedokörper sind ein `InstancedMesh`, alle Kielwasserspuren und alle
+    Vorschaulinien je ein gemeinsames Band (`RibbonBatch`, Farbe je Vertex). Bänder
+    überschreiben ihre Puffer, statt jedes Bild neue anzulegen. Das war ein Leck: Bei 16
+    Torpedos entstanden 6900 GL-Puffer in 6 s, keiner wurde freigegeben. Gemessen bei
+    40 Torpedos: CPU je Bild 6,5 ms → 2,0 ms, Draw Calls konstant rund 54. Die Spuren laufen
+    jetzt zum Ende hin aus.
   - Die Spiellogik braucht pro Bild 0,2–0,5 ms; Partie → Menü → Testfahrt hinterlässt keine
     Geometrien oder Objekte (kein Speicherleck).
 - Kleine Handys im Querformat (Höhe ≤ 380 px, z. B. 740 × 360): kompaktere Bedienleisten. In der

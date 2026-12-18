@@ -123,7 +123,7 @@ export class Sandbox implements Screen {
         this.modeBtn,
         button('Schiff', () => this.openShipCard(), 'small'),
         button('Ziel', () => this.openTargetCard(), 'small'),
-        button('Karte', () => { this.firePanel?.closeScope(); this.engine.rig.toggleOverview(); if (!this.engine.rig.isOverview && this.following) this.focusOwn(); }, 'small'),
+        button('Karte', () => { this.firePanel?.closeScope(); this.engine.rig.toggleOverview(); if (!this.engine.rig.isOverview) this.focusOwn(); }, 'small'),
         button('☰', () => this.openMenu(), 'small')),
       this.toastBox);
     ui.append(this.root);

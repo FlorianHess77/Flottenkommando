@@ -6,7 +6,7 @@ import {
 import { currentPlayer, playerById, shipsOf, type DamageControlFocus, type GameState, type LogEntry, type ShipState } from '../core/state';
 import { RuleError, endTurn, executeMovement, setOrders } from '../core/turn';
 import { CAPSIZE_LIST_DEG, FOCUS_LABEL, SINK_CAUSE_LABEL, floodFraction, listDegrees, motionLimits, setDamageControlFocus } from '../core/damage';
-import { HIT_CLASS_LABEL, hitClass, hitSymbol, hitText, listGauge, sideView, statusColor, topView, type HitClass } from '../ui/damageDiagram';
+import { HIT_CLASS_LABEL, hitClass, hitSymbol, hitText, listGauge, repairText, sideView, statusColor, topView, type HitClass } from '../ui/damageDiagram';
 import { DEG, headingToDegrees, msToKnots, wrapAngle } from '../core/units';
 import type { Engine } from '../render/engine';
 import { WorldView } from '../render/world';
@@ -82,7 +82,7 @@ export class GameScreen implements Screen {
     this.effects = new Effects(engine, this.root);
     this.topRight = el('div', { class: 'hud-top-right row' },
       this.tools,
-      button('Karte', () => { this.firePanel?.closeScope(); this.engine.rig.toggleOverview(); }, 'small'),
+      button('Karte', () => { this.firePanel?.closeScope(); if (this.engine.rig.isOverview) this.goHome(); else this.engine.rig.toggleOverview(); }, 'small'),
       button('☰', () => this.openPauseMenu(), 'small'));
     this.homeBtn.style.display = 'none';
     this.root.append(
@@ -508,15 +508,26 @@ export class GameScreen implements Screen {
         isSubmarine(ship) && (ship.owner === this.me || ship.depth > 1) ? tr('Tiefe', ship.depth < 1 ? 'aufgetaucht' : `${Math.round(ship.depth)} m`) : null,
         ship.owner === this.me ? tr('Munition', ammoText(ship)) : null,
         tr('Schäden', el('span', { class: 'dmg-row' }, ...damageBadges(ship),
-          ship.owner === this.me && this.mode !== 'animating' ? button('🔧', () => this.openDamageCard(ship.id), 'tiny') : null))));
+          ship.owner === this.me && this.mode !== 'animating' ? button('🔧', () => this.openDamageCard(ship.id), 'tiny') : null)),
+        ship.owner === this.me ? this.sunkRow() : null));
+  }
+
+  /** Eigene versenkte Schiffe: Schadensbericht bleibt einsehbar. */
+  private sunkRow(): HTMLElement | null {
+    if (this.mode === 'animating') return null;
+    const sunk = this.state.ships.filter((s) => s.owner === this.me && s.sunk);
+    if (sunk.length === 0) return null;
+    return tr('Versenkt', el('span', { class: 'dmg-row sunk-list' },
+      ...sunk.map((s) => button(`⚓ ${s.name}`, () => this.openDamageCard(s.id), 'tiny'))));
   }
 
   /** Schadensbericht mit Schiffsdiagramm und Schwerpunkt der Schadenskontrolle. */
   private openDamageCard(shipId: string): void {
     const ship = this.state.ships.find((s) => s.id === shipId);
-    if (!ship || ship.sunk) return;
+    if (!ship || (ship.sunk && ship.owner !== this.me)) return;
     const spec = SHIP_CLASSES[ship.classId];
     const d = ship.damage;
+    const sunk = ship.sunk;
     const close = (): void => overlay.remove();
     const flood = floodFraction(ship);
     const leakRate = d.leaks.reduce((a, l) => a + l.rate, 0);
@@ -553,7 +564,7 @@ export class GameScreen implements Screen {
     };
     const overlay = el('div', { class: 'overlay' }, el('div', { class: 'card damage-card' },
       el('div', { class: 'dmg-head' },
-        el('div', {}, el('h2', { text: ship.name }), el('span', { class: 'sub', text: `${spec.name} · Schadensbericht` })),
+        el('div', {}, el('h2', { text: ship.name }), el('span', { class: 'sub', text: `${spec.name} · ${sunk ? 'Abschlussbericht' : 'Schadensbericht'}` })),
         button('✕', close, 'small')),
       el('div', { class: 'dmg-layout' },
         el('div', { class: 'dmg-left' }, sideView(ship), topView(ship), this.hitLegend(ship)),
@@ -561,11 +572,15 @@ export class GameScreen implements Screen {
           el('div', { class: 'dmg-gauge-wrap' }, listGauge(ship),
             el('span', { class: 'sub', text: `Schlagseite · kentert ab ${CAPSIZE_LIST_DEG}°` })),
           stats)),
-      el('div', { class: 'dmg-dc' },
-        el('span', { class: 'label', text: 'Schadenskontrolle' }),
-        ...(['balanced', 'fires', 'flooding', 'repair'] as const).map((fc) =>
-          button(FOCUS_LABEL[fc], () => setFocus(fc), `small ${d.focus === fc ? 'active' : ''}`)),
-        el('span', { class: 'dmg-hint', text: FOCUS_HINT[d.focus] })),
+      sunk
+        ? el('div', { class: 'dmg-dc dmg-sunk' },
+          el('span', { class: 'label', text: '⚓ Versenkt' }),
+          el('span', { class: 'dmg-hint', text: `${ship.sunkRound !== null ? `Runde ${ship.sunkRound} · ` : ''}${SINK_CAUSE_LABEL[d.sinkCause ?? 'structure']}` }))
+        : el('div', { class: 'dmg-dc' },
+          el('span', { class: 'label', text: 'Schadenskontrolle' }),
+          ...(['balanced', 'fires', 'flooding', 'repair'] as const).map((fc) =>
+            button(FOCUS_LABEL[fc], () => setFocus(fc), `small ${d.focus === fc ? 'active' : ''}`)),
+          el('span', { class: 'dmg-hint', text: FOCUS_HINT[d.focus] })),
       this.hitList(ship)));
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
     this.root.append(overlay);
@@ -587,12 +602,32 @@ export class GameScreen implements Screen {
       total > 0 ? el('span', { class: 'dmg-legend-item sub' }, el('span', { class: 'dmg-latest' }), 'letzte Runde') : null);
   }
 
-  /** Vollständige Trefferliste, neueste zuerst. */
+  /** Vollständige Trefferliste mit Reparaturen, neueste zuerst. */
   private hitList(ship: ShipState): HTMLElement | null {
     const log = ship.damage.hitLog;
-    if (log.length === 0) return null;
+    const repairs = ship.damage.repairLog;
+    if (log.length === 0 && repairs.length === 0) return null;
     const L = SHIP_CLASSES[ship.classId].length;
-    const rows = [...log].reverse().map((h) => {
+    // Reparaturen geschehen am Rundenende, also nach den Treffern derselben Runde
+    const entries: ({ t: 'hit'; round: number; i: number } | { t: 'rep'; round: number; i: number })[] = [
+      ...log.map((h, i) => ({ t: 'hit' as const, round: h.round, i })),
+      ...repairs.map((r, i) => ({ t: 'rep' as const, round: r.round + 0.5, i })),
+    ];
+    entries.sort((a, b) => a.round - b.round || (a.t === b.t ? a.i - b.i : a.t === 'hit' ? -1 : 1));
+    const rows = entries.reverse().map((e) => {
+      if (e.t === 'rep') {
+        const r = repairs[e.i]!;
+        const t = repairText(r);
+        return el('tr', { class: 'dmg-repair' },
+          el('td', { text: String(r.round) }),
+          el('td', { text: '🔧' }),
+          el('td', { text: 'Reparatur' }),
+          el('td', { text: t.what }),
+          el('td', { text: t.effect }),
+          el('td', {}),
+          el('td', {}));
+      }
+      const h = log[e.i]!;
       const t = hitText(h, L);
       const by = h.by !== null ? this.state.players.find((p) => p.id === h.by) : null;
       const icon = document.createElement('span');
@@ -606,11 +641,12 @@ export class GameScreen implements Screen {
         el('td', { class: 'num', text: h.damage > 0 ? String(h.damage) : '' }),
         el('td', {}, by ? el('span', { class: 'dot', style: `background:${colorCss(by.color)}` }) : null));
     });
+    const title = [log.length ? `${log.length} Treffer` : 'keine Treffer', repairs.length ? `${repairs.length} Reparaturen` : null].filter(Boolean).join(' · ');
     return el('details', { class: 'dmg-hits' },
-      el('summary', { text: `Alle Treffer (${log.length})` }),
+      el('summary', { text: `Protokoll (${title})` }),
       el('div', { class: 'dmg-hits-scroll' },
         el('table', { class: 'info' },
-          el('tr', {}, ...['Rd.', '', 'Waffe', 'Ort', 'Wirkung', 'Schaden', 'von'].map((x) => el('th', { text: x }))),
+          el('tr', {}, ...['Rd.', '', 'Art', 'Ort', 'Wirkung', 'Schaden', 'von'].map((x) => el('th', { text: x }))),
           ...rows)));
   }
 

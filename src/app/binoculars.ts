@@ -182,7 +182,7 @@ export class Binoculars {
   }
 
   dispose(): void {
-    this.engine.rig.scope = null;
+    this.engine.rig.exitScope();
     this.world.scopeShip = null;
     this.overlay.remove();
   }

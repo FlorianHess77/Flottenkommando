@@ -872,3 +872,8 @@ body:not([data-screen='menu']) .platform-buttons {
   transform: translateX(-50%);
   z-index: 5;
 }
+
+/* Reparaturen im Trefferprotokoll, versenkte Schiffe */
+.dmg-hits tr.dmg-repair td { color: var(--ok); }
+.sunk-list { flex-wrap: wrap; gap: 4px; }
+.dmg-sunk .label { color: var(--danger); }

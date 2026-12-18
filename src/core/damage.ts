@@ -13,7 +13,7 @@ import { RuleError } from './errors';
 import type { MotionLimits } from './kinematics';
 import { chance, nextFloat } from './rng';
 import {
-  COMPARTMENTS, addLog, type Compartment, type DamageControlFocus, type GameState, type HitRecord, type HoleMark, type PlayerId,
+  COMPARTMENTS, addLog, type Compartment, type DamageControlFocus, type GameState, type HitRecord, type HoleMark, type RepairRecord, type PlayerId,
   type ShipState, type SinkCause,
 } from './state';
 import { clamp } from './units';
@@ -279,6 +279,7 @@ export function recordHole(ship: ShipState, local: Vec3, face: HoleMark['face'],
 
 /** Höchstzahl gespeicherter Treffer je Schiff (praktisch nie erreicht) */
 export const MAX_HIT_LOG = 400;
+export const MAX_REPAIR_LOG = 400;
 
 /** Treffer ins Protokoll des Schiffs eintragen (gerundet). */
 export function logHit(state: GameState, ship: ShipState, rec: Omit<HitRecord, 'round'>): void {
@@ -322,9 +323,11 @@ export function resolveDamage(state: GameState): void {
     const dc = spec.damageControl;
     // Meldungen der Schadenskontrolle nur, wenn das Schiff die Runde übersteht
     const notes: string[] = [];
+    const repairs: Omit<RepairRecord, 'round'>[] = [];
 
     // Brände
     let fireDamage = 0;
+    let firesDown = 0;
     const spread: { x: number; inEngine: boolean }[] = [];
     for (const fire of d.fires) {
       fireDamage += Math.max(1.5, spec.structure * 0.02) * fire.intensity;
@@ -333,7 +336,7 @@ export function resolveDamage(state: GameState): void {
         detonateMagazine(state, ship, d.lastHitBy);
         break;
       }
-      if (chance(rng, Math.min(0.9, dc * 0.55 * f.fires))) fire.intensity -= 1;
+      if (chance(rng, Math.min(0.9, dc * 0.55 * f.fires))) { fire.intensity -= 1; if (fire.intensity > 0) firesDown++; }
       else if (chance(rng, 0.2)) fire.intensity = Math.min(3, fire.intensity + 1);
       if (fire.intensity >= 2 && chance(rng, 0.08)) spread.push({ x: fire.x + (nextFloat(rng) < 0.5 ? -0.1 : 0.1), inEngine: false });
     }
@@ -341,22 +344,30 @@ export function resolveDamage(state: GameState): void {
     const before = d.fires.length;
     d.fires = d.fires.filter((fi) => fi.intensity > 0);
     if (before > d.fires.length) notes.push(`${ship.name}: ${before - d.fires.length === 1 ? 'Brand' : `${before - d.fires.length} Brände`} gelöscht.`);
+    if (before > d.fires.length) repairs.push({ kind: 'fireOut', amount: before - d.fires.length });
+    if (firesDown > 0) repairs.push({ kind: 'fireDown', amount: firesDown });
     for (const sp of spread) startFire(ship, sp.x, sp.inEngine);
 
     // Wassereinbruch und Abdichten
+    let leaksSlowed = 0;
     for (const leak of d.leaks) {
       d.water[leak.compartment] += leak.rate;
-      if (chance(rng, Math.min(0.9, dc * 0.45 * f.flooding))) leak.rate *= 0.4;
+      if (chance(rng, Math.min(0.9, dc * 0.45 * f.flooding))) { leak.rate *= 0.4; leaksSlowed++; }
     }
     const leaksBefore = d.leaks.length;
     d.leaks = d.leaks.filter((l) => l.rate >= 0.4);
     if (leaksBefore > d.leaks.length) notes.push(`${ship.name}: Leck abgedichtet.`);
+    const sealed = leaksBefore - d.leaks.length;
+    if (sealed > 0) repairs.push({ kind: 'leakSealed', amount: sealed });
+    if (leaksSlowed - sealed > 0) repairs.push({ kind: 'leakSlowed', amount: leaksSlowed - sealed });
 
     // Pumpen
     const water = totalWater(ship);
     if (water > 0) {
       const pump = Math.min(water, spec.buoyancy * 0.012 * dc * f.flooding);
       for (const c of COMPARTMENTS) d.water[c] = Math.max(0, d.water[c] - pump * (d.water[c] / water));
+      const pct = Math.round((pump / spec.buoyancy) * 100);
+      if (pct >= 1) repairs.push({ kind: 'pump', amount: pct });
     }
 
     // Gegenfluten bei Schlagseite
@@ -366,16 +377,28 @@ export function resolveDamage(state: GameState): void {
       const asym = Math.abs((w.bowS + w.midS + w.sternS) - (w.bowP + w.midP + w.sternP));
       const amount = asym * Math.min(0.6, 0.35 * dc * f.flooding);
       if (list > 0) w.midP += amount; else w.midS += amount;
-      if (amount > spec.buoyancy * 0.01) notes.push(`${ship.name}: Gegenfluten gegen ${Math.abs(list).toFixed(0)}° Schlagseite.`);
+      if (amount > spec.buoyancy * 0.01) {
+        notes.push(`${ship.name}: Gegenfluten gegen ${Math.abs(list).toFixed(0)}° Schlagseite.`);
+        repairs.push({ kind: 'counterflood', amount: Math.round(Math.abs(list)) });
+      }
     }
 
     // Reparaturen
+    const engineBefore = d.engine;
+    const fcBefore = ship.fireControlPenalty;
     d.engine = Math.max(0, d.engine - 0.08 * dc * f.repair);
     ship.fireControlPenalty = Math.max(1, ship.fireControlPenalty - 0.15 * dc * f.repair);
     if (d.rudderJam !== null && chance(rng, Math.min(0.9, 0.35 * dc * f.repair))) {
       d.rudderJam = null;
       notes.push(`${ship.name}: Ruder wieder klar.`);
+      repairs.push({ kind: 'rudder', amount: 1 });
     }
+    const enginePts = Math.round((engineBefore - d.engine) * 100);
+    if (enginePts >= 1) repairs.push({ kind: 'engine', amount: enginePts });
+    const fcPts = Math.round((fcBefore - ship.fireControlPenalty) * 100);
+    if (fcPts >= 1) repairs.push({ kind: 'fireControl', amount: fcPts });
+    for (const r of repairs) d.repairLog.push({ ...r, round: state.round });
+    if (d.repairLog.length > MAX_REPAIR_LOG) d.repairLog.splice(0, d.repairLog.length - MAX_REPAIR_LOG);
 
     applyStructureDamage(state, ship, fireDamage, null, 'structure');
     if (ship.sunk) continue;

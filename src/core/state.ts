@@ -226,6 +226,18 @@ export interface DamageState {
   holes: HoleMark[];
   /** Alle Treffer der Partie (für den Schadensbericht) */
   hitLog: HitRecord[];
+  /** Erfolge der Schadenskontrolle (für den Schadensbericht) */
+  repairLog: RepairRecord[];
+}
+
+export type RepairKind = 'fireOut' | 'fireDown' | 'leakSealed' | 'leakSlowed' | 'pump' | 'counterflood' | 'engine' | 'fireControl' | 'rudder';
+
+/** Eine Maßnahme der Schadenskontrolle am Rundenende. */
+export interface RepairRecord {
+  round: number;
+  kind: RepairKind;
+  /** Anzahl (Brände/Lecks) bzw. Prozentpunkte (Pumpen, Maschine, Feuerleitung) bzw. Grad (Gegenfluten) */
+  amount: number;
 }
 
 export type HitKind = 'shell' | 'torpedo' | 'airTorpedo' | 'bomb' | 'depthCharge' | 'collision';
@@ -338,6 +350,7 @@ export function emptyDamage(): DamageState {
     lastHitBy: null,
     holes: [],
     hitLog: [],
+    repairLog: [],
   };
 }
 
@@ -371,10 +384,11 @@ export function cloneState(state: GameState): GameState {
   // im späten Spiel den Großteil der Kopierzeit (jede Zieländerung erzeugt einen neuen Stand).
   const history = state.history;
   const logs = state.ships.map((s) => s.damage.hitLog);
-  const shell = { ...state, history: [] as HistoryRound[], ships: state.ships.map((s) => ({ ...s, damage: { ...s.damage, hitLog: [] as HitRecord[] } })) };
+  const repairs = state.ships.map((s) => s.damage.repairLog);
+  const shell = { ...state, history: [] as HistoryRound[], ships: state.ships.map((s) => ({ ...s, damage: { ...s.damage, hitLog: [] as HitRecord[], repairLog: [] as RepairRecord[] } })) };
   const next = structuredClone(shell);
   next.history = history.map((h) => (h.round < state.round ? h : structuredClone(h)));
-  next.ships.forEach((s, i) => { s.damage.hitLog = logs[i]!.slice(); });
+  next.ships.forEach((s, i) => { s.damage.hitLog = logs[i]!.slice(); s.damage.repairLog = repairs[i]!.slice(); });
   return next;
 }
 

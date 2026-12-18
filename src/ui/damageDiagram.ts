@@ -5,7 +5,7 @@
  */
 import { SHIP_CLASSES, type GunSpec } from '../core/config/ships';
 import { floodFraction, listDegrees, trimDegrees, CAPSIZE_LIST_DEG } from '../core/damage';
-import type { HitRecord, ShipState } from '../core/state';
+import type { HitRecord, RepairRecord, ShipState } from '../core/state';
 import { OUTCOME_LABEL, ZONE_LABEL } from '../core/armor';
 
 const W = 520;
@@ -228,6 +228,22 @@ export { statusColor };
 const KIND_LABEL: Record<HitRecord['kind'], string> = {
   shell: 'Granate', torpedo: 'Torpedo', airTorpedo: 'Lufttorpedo', bomb: 'Bombe', depthCharge: 'Wasserbombe', collision: 'Kollision',
 };
+
+/** Beschreibung einer Reparatur für die Trefferliste (Spalten wie bei hitText). */
+export function repairText(r: RepairRecord): { what: string; effect: string } {
+  const n = r.amount;
+  switch (r.kind) {
+    case 'fireOut': return { what: 'Brand', effect: n === 1 ? 'gelöscht' : `${n} gelöscht` };
+    case 'fireDown': return { what: 'Brand', effect: n === 1 ? 'eingedämmt' : `${n} eingedämmt` };
+    case 'leakSealed': return { what: 'Leck', effect: n === 1 ? 'abgedichtet' : `${n} abgedichtet` };
+    case 'leakSlowed': return { what: 'Leck', effect: n === 1 ? 'teilweise abgedichtet' : `${n} teilweise abgedichtet` };
+    case 'pump': return { what: 'Pumpen', effect: `−${n} % Wasser` };
+    case 'counterflood': return { what: 'Gegenfluten', effect: `gegen ${n}° Schlagseite` };
+    case 'engine': return { what: 'Maschine', effect: `+${n} % Leistung` };
+    case 'fireControl': return { what: 'Feuerleitung', effect: `−${n} % Streuung` };
+    case 'rudder': return { what: 'Ruder', effect: 'wieder klar' };
+  }
+}
 
 /** Beschreibung eines Treffers für die Liste. */
 export function hitText(h: HitRecord, length: number): { weapon: string; where: string; effect: string } {

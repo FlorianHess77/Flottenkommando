@@ -2,18 +2,10 @@ import * as THREE from 'three';
 import type { GameState, PlayerId, RoundEvent, TorpedoState } from '../core/state';
 import { canSeeTorpedo } from '../core/underwater';
 import type { Engine } from './engine';
-import { PathRibbon } from './pathRibbon';
+import { RibbonBatch } from './pathRibbon';
 
 const bodyGeo = new THREE.CylinderGeometry(0.35, 0.35, 7, 6).rotateX(Math.PI / 2);
 const bodyMat = new THREE.MeshBasicMaterial({ color: 0x1c1f22 });
-
-interface View {
-  body: THREE.Mesh;
-  /** Blasenspur hinter dem Torpedo */
-  trail: PathRibbon;
-  /** Eigene Torpedos: Laufweg der nächsten Runde (gestrichelt) */
-  ahead: PathRibbon;
-}
 
 type TorpedoRun = Extract<RoundEvent, { kind: 'torpedoRun' }>;
 
@@ -28,15 +20,31 @@ interface Replay {
 
 const TRAIL_LENGTH = 420;
 
+const MAX_BODIES = 256;
+
 /**
  * Darstellung der Torpedos: dunkler Körper knapp unter der Oberfläche, weiße Blasenspur,
  * für eigene Torpedos die Vorschau der nächsten Runde. Spielt im Rundenende die Läufe ab.
+ *
+ * Leistung: Alle Körper sind ein InstancedMesh, alle Blasenspuren und alle Vorschaulinien je
+ * ein gemeinsames Mesh. Egal wie viele Torpedos laufen, kostet das drei Zeichenaufrufe.
  */
 export class TorpedoLayer {
-  private readonly views = new Map<string, View>();
+  private readonly bodies = new THREE.InstancedMesh(bodyGeo, bodyMat, MAX_BODIES);
+  private readonly trails = new RibbonBatch(0.75);
+  private readonly aheads = new RibbonBatch(0.6);
+  /** Torpedos mit Kartensymbol (zum Aufräumen) */
+  private readonly marked = new Set<string>();
   private replay: Replay | null = null;
+  private readonly tmp = new THREE.Object3D();
+  private count = 0;
 
-  constructor(private readonly engine: Engine) {}
+  constructor(private readonly engine: Engine) {
+    this.bodies.count = 0;
+    this.bodies.frustumCulled = false;
+    this.bodies.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    engine.scene.add(this.bodies, this.trails.mesh, this.aheads.mesh);
+  }
 
   get replaying(): boolean {
     return this.replay !== null;
@@ -62,27 +70,24 @@ export class TorpedoLayer {
     r.resolve();
   }
 
-  private view(id: string, color: number): View {
-    let v = this.views.get(id);
-    if (!v) {
-      v = { body: new THREE.Mesh(bodyGeo, bodyMat), trail: new PathRibbon(0xf4fbff, 0.75, false, 3), ahead: new PathRibbon(color, 0.6, true, 2.5) };
-      this.engine.scene.add(v.body, v.trail.mesh, v.ahead.mesh);
-      this.views.set(id, v);
+  /** Körper und Blasenspur eines Torpedos einreihen. */
+  private place(x: number, y: number, heading: number, run: number): void {
+    if (this.count < MAX_BODIES) {
+      const o = this.tmp;
+      o.position.set(x, 0.15, -y);
+      o.rotation.set(0, -heading, 0);
+      o.updateMatrix();
+      this.bodies.setMatrixAt(this.count++, o.matrix);
     }
-    return v;
-  }
-
-  private place(v: View, x: number, y: number, heading: number, run: number): void {
-    v.body.position.set(x, 0.15, -y);
-    v.body.rotation.y = -heading;
     const len = Math.min(TRAIL_LENGTH, Math.max(0, run));
+    if (len <= 5) return;
     const sx = Math.sin(heading), sy = Math.cos(heading);
     const pts: { x: number; z: number }[] = [];
     for (let i = 0; i <= 8; i++) {
       const d = (len * i) / 8;
       pts.push({ x: x - sx * d, z: -(y - sy * d) });
     }
-    v.trail.setPoints(len > 5 ? pts : []);
+    this.trails.add(pts, 0xf4fbff, 3, false, true);
   }
 
   update(dt: number, state: GameState, viewer: PlayerId | null): void {
@@ -90,18 +95,21 @@ export class TorpedoLayer {
     const cam = this.engine.rig.camera;
     const r = this.replay;
     if (r) r.t += dt;
+    this.count = 0;
+    this.trails.clear();
+    this.aheads.clear();
+    const colors = new Map(state.players.map((p) => [p.id, p.color]));
+    const mpos = new THREE.Vector3();
     const showOne = (id: string, owner: PlayerId, x: number, y: number, heading: number, run: number, aheadLen: number): void => {
-      const color = state.players.find((p) => p.id === owner)?.color ?? 0xffffff;
-      const v = this.view(id, color);
+      const color = colors.get(owner) ?? 0xffffff;
       seen.add(id);
-      this.place(v, x, y, heading, run);
+      this.place(x, y, heading, run);
       if (aheadLen > 1) {
         const sx = Math.sin(heading), sy = Math.cos(heading);
-        v.ahead.setPoints([{ x, z: -y }, { x: x + sx * aheadLen, z: -(y + sy * aheadLen) }]);
-      } else v.ahead.setPoints([]);
-      v.trail.update(cam);
-      v.ahead.update(cam);
-      this.engine.markers.set(`torp-${id}`, color, 'torpedo', v.body.position, heading, 0.55);
+        this.aheads.add([{ x, z: -y }, { x: x + sx * aheadLen, z: -(y + sy * aheadLen) }], color, 2.5, true);
+      }
+      this.engine.markers.set(`torp-${id}`, color, 'torpedo', mpos.set(x, 0, -y), heading, 0.55);
+      this.marked.add(id);
     };
 
     if (r) {
@@ -128,24 +136,24 @@ export class TorpedoLayer {
         showOne(t.id, t.owner, t.x, t.y, t.heading, t.run, ahead);
       }
     }
-    for (const [id, v] of this.views) {
+    this.bodies.count = this.count;
+    this.bodies.instanceMatrix.needsUpdate = true;
+    this.trails.update(cam);
+    this.aheads.update(cam);
+    for (const id of this.marked) {
       if (seen.has(id)) continue;
-      this.engine.scene.remove(v.body, v.trail.mesh, v.ahead.mesh);
-      v.trail.dispose();
-      v.ahead.dispose();
-      this.views.delete(id);
+      this.marked.delete(id);
       this.engine.markers.remove(`torp-${id}`);
     }
   }
 
   dispose(): void {
     this.finishReplay();
-    for (const [id, v] of this.views) {
-      this.engine.scene.remove(v.body, v.trail.mesh, v.ahead.mesh);
-      v.trail.dispose();
-      v.ahead.dispose();
-      this.engine.markers.remove(`torp-${id}`);
-    }
-    this.views.clear();
+    for (const id of this.marked) this.engine.markers.remove(`torp-${id}`);
+    this.marked.clear();
+    this.engine.scene.remove(this.bodies, this.trails.mesh, this.aheads.mesh);
+    this.bodies.dispose();
+    this.trails.dispose();
+    this.aheads.dispose();
   }
 }

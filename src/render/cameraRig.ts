@@ -101,7 +101,8 @@ export class CameraRig {
   /** Blickwinkel setzen (ohne Animation, falls `instant`). */
   setView(yaw: number, pitch: number, distance?: number, instant = false): void {
     if (this.overview) this.overview = false;
-    this.goalYaw = yaw;
+    // Kürzesten Weg drehen: gleichwertigen Winkel nächst der aktuellen Blickrichtung wählen
+    this.goalYaw = instant ? yaw : this.yaw + Math.atan2(Math.sin(yaw - this.yaw), Math.cos(yaw - this.yaw));
     this.goalPitch = pitch;
     if (distance !== undefined) this.goalDistance = distance;
     if (instant) {
@@ -140,7 +141,9 @@ export class CameraRig {
       return;
     }
     if (this.camera.fov !== 50) {
-      this.camera.fov = 50;
+      // nach dem Fernglas sanft auf den normalen Bildwinkel zurückzoomen
+      const f = this.camera.fov + (50 - this.camera.fov) * (1 - Math.exp(-dt * 4));
+      this.camera.fov = Math.abs(f - 50) < 0.05 ? 50 : f;
       this.camera.updateProjectionMatrix();
     }
     if (this.follow) this.goalTarget.copy(this.follow);
@@ -193,6 +196,25 @@ export class CameraRig {
     this.camera.lookAt(look);
     // Meer, Sonnenschatten usw. auf einen Punkt voraus ausrichten
     this.target.copy(s.eye).addScaledVector(dir, 1500).setY(0);
+  }
+
+  /**
+   * Fernglas verlassen, ohne Sprung: Die Bahnkamera übernimmt genau Standort und Blickrichtung
+   * des Glases und gleitet von dort zur nächsten Ansicht (Bildwinkel zoomt sanft auf).
+   */
+  exitScope(): void {
+    const s = this.scope;
+    if (!s) return;
+    this.scope = null;
+    const d = 40;
+    const dir = new THREE.Vector3(Math.sin(s.bearing), Math.tan(s.pitch), -Math.cos(s.bearing));
+    this.target.copy(s.eye).addScaledVector(dir, d);
+    this.goalTarget.copy(this.target);
+    this.follow = null;
+    this.overview = false;
+    this.yaw = this.goalYaw = -s.bearing;
+    this.pitch = this.goalPitch = Math.max(-0.05, -s.pitch);
+    this.distance = this.goalDistance = d;
   }
 
   /** Fernglas-Zoom ändern (Faktor). */

@@ -544,6 +544,8 @@ export class FirePanel {
   }
 
   tapEnemy(id: string): void {
+    // Im Fernglas wird nur über die rote Linie gezielt, nicht durch Antippen
+    if (this.scope) return;
     const ship = this.ship();
     const tgt = this.d.getState().ships.find((s) => s.id === id);
     if (!ship || !tgt || this.salvo) return;
@@ -566,6 +568,7 @@ export class FirePanel {
   }
 
   tapWater(p: { x: number; y: number }): void {
+    if (this.scope) return;
     const ship = this.ship();
     if (!ship || this.salvo) return;
     this.target = null;

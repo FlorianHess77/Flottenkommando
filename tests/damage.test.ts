@@ -127,6 +127,26 @@ describe('Rundenende: Brände, Wasser, Schadenskontrolle', () => {
     expect(rounds('fires')).toBeLessThan(rounds('flooding'));
   });
 
+  it('Reparaturen landen im Reparaturprotokoll', () => {
+    const g = game(['destroyer']);
+    const t = target(g);
+    t.damage.focus = 'repair';
+    t.damage.engine = 0.5;
+    t.fireControlPenalty = 2;
+    t.damage.rudderJam = 0.5;
+    for (let i = 0; i < 10; i++) resolveDamage(g);
+    const kinds = new Set(t.damage.repairLog.map((r) => r.kind));
+    expect(kinds.has('engine')).toBe(true);
+    expect(kinds.has('fireControl')).toBe(true);
+    expect(kinds.has('rudder')).toBe(true);
+    expect(t.damage.repairLog.every((r) => r.amount > 0 && r.round === g.round)).toBe(true);
+    // alte Spielstände ohne Protokoll laden
+    const raw = JSON.parse(serializeGame(g));
+    for (const s of raw.state?.ships ?? raw.ships) delete s.damage.repairLog;
+    const back = deserializeGame(JSON.stringify(raw));
+    expect(back.ships[0]!.damage.repairLog).toEqual([]);
+  });
+
   it('Einseitiger Wassereinbruch erzeugt Schlagseite, Gegenfluten verringert sie', () => {
     const g = game(['heavyCruiser']);
     const t = target(g);
