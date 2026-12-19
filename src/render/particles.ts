@@ -15,14 +15,21 @@ const vert = /* glsl */ `
   attribute float aSeed;
   attribute vec3 aColor;
   uniform float uScale;
+  uniform float uMaxPx;
   varying float vAlpha;
   varying float vSeed;
   varying vec3 vColor;
   void main() {
     vec4 mv = modelViewMatrix * vec4(position, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = aSize * uScale / max(1.0, -mv.z);
-    vAlpha = aAlpha;
+    float px = aSize * uScale / max(1.0, -mv.z);
+    // Bildschirmfüllende Teilchen (Rauch direkt vor der Kamera) ausblenden statt zeichnen: sie
+    // kosten auf dem Handy fast die ganze Füllrate, sieht man aber kaum noch als Wolke.
+    float fade = 1.0 - smoothstep(uMaxPx * 0.45, uMaxPx, px);
+    vAlpha = aAlpha * fade;
+    // Tote oder ausgeblendete Teilchen gar nicht erst rastern
+    gl_PointSize = vAlpha < 0.004 ? 0.0 : min(px, uMaxPx);
+    if (vAlpha < 0.004) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     vColor = aColor;
     vSeed = aSeed;
   }
@@ -47,7 +54,7 @@ const frag = /* glsl */ `
     if (uNoise > 0.0) {
       // wolkiger Rand: Rauschen, das je Teilchen anders liegt
       vec2 q = d * 3.2 + vec2(vSeed * 17.0, vSeed * 31.0);
-      float n = pN(q) * 0.65 + pN(q * 2.3) * 0.35;
+      float n = pN(q);
       a *= mix(1.0, smoothstep(0.15, 0.75, n + 0.55 - r * 0.55), uNoise);
     }
     a *= vAlpha;
@@ -129,7 +136,7 @@ export class ParticleSystem {
     this.material = new THREE.ShaderMaterial({
       vertexShader: vert,
       fragmentShader: frag,
-      uniforms: { uScale: { value: 400 }, uSoft: { value: soft }, uNoise: { value: opts.noise ?? 0 }, uCore: { value: opts.core ?? 0 } },
+      uniforms: { uScale: { value: 400 }, uMaxPx: { value: 500 }, uSoft: { value: soft }, uNoise: { value: opts.noise ?? 0 }, uCore: { value: opts.core ?? 0 } },
       transparent: true,
       depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
@@ -158,9 +165,13 @@ export class ParticleSystem {
     this.live = this.capacity;
   }
 
-  /** `scale` = Bildschirmhöhe in Pixeln / (2·tan(fov/2)) – für perspektivische Punktgröße. */
-  update(dt: number, scale: number): void {
+  /**
+   * `scale` = Bildschirmhöhe in Pixeln / (2·tan(fov/2)) – für perspektivische Punktgröße.
+   * `heightPx` = Bildschirmhöhe in Pixeln; größere Teilchen als die Hälfte davon blenden aus.
+   */
+  update(dt: number, scale: number, heightPx = 1000): void {
     this.material.uniforms.uScale!.value = scale;
+    this.material.uniforms.uMaxPx!.value = heightPx * 0.8;
     if (this.live === 0) return;
     let alive = 0;
     for (let i = 0; i < this.capacity; i++) {

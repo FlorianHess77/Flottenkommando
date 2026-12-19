@@ -334,10 +334,10 @@ export class Effects {
 
   update(dt: number): void {
     const scale = this.engine.canvas.height / (2 * Math.tan((this.engine.rig.camera.fov * Math.PI) / 360));
-    this.spray.update(dt, scale);
-    this.fire.update(dt, scale);
-    this.smokeP.update(dt, scale);
-    this.sparks.update(dt, scale);
+    this.spray.update(dt, scale, this.engine.canvas.height);
+    this.fire.update(dt, scale, this.engine.canvas.height);
+    this.smokeP.update(dt, scale, this.engine.canvas.height);
+    this.sparks.update(dt, scale, this.engine.canvas.height);
     this.lightPower *= Math.exp(-dt * 14);
     if (this.lightPower < 50) this.lightPower = 0;
     this.engine.fxLight.intensity = this.lightPower;

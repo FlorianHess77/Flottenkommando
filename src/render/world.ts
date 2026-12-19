@@ -561,8 +561,8 @@ export class WorldView {
       }
     }
     const scale = this.engine.canvas.height / (2 * Math.tan((this.engine.rig.camera.fov * Math.PI) / 360));
-    this.smoke.update(dt, scale);
-    this.flames.update(dt, scale);
+    this.smoke.update(dt, scale, this.engine.canvas.height);
+    this.flames.update(dt, scale, this.engine.canvas.height);
     for (const p of this.previews.values()) {
       p.solid.update(this.engine.rig.camera);
       p.dashed.update(this.engine.rig.camera);
@@ -572,7 +572,7 @@ export class WorldView {
     this.rain.set(state.weather.rain ?? 0);
     this.rain.update(dt);
     this.emitSmokeScreen(dt, state);
-    this.smokeScreen.update(dt, scale);
+    this.smokeScreen.update(dt, scale, this.engine.canvas.height);
     this.updateContactGhosts(state, viewer);
     for (const f of this.fan) {
       f.solid.update(this.engine.rig.camera);

@@ -113,12 +113,15 @@ export class SalvoAnimation {
     this.end = Math.max(0, ...this.shells.map((s) => s.delay + s.result.impact.t));
     // Mündungsfeuer je Lafette
     const seen = new Set<number>();
+    const mounts = new Set(this.shells.map((s) => s.result.mountIndex)).size;
+    // Mehrere Türme: weniger Pulverdampf je Turm (die Wolken überlagern sich ohnehin)
+    const smoke = Math.min(1, 1.4 / Math.sqrt(Math.max(1, mounts)));
     for (const s of this.shells) {
       if (seen.has(s.result.mountIndex)) continue;
       seen.add(s.result.mountIndex);
       const p0 = s.result.trajectory[0]!, p1 = s.result.trajectory[Math.min(2, s.result.trajectory.length - 1)]!;
       const dir = gameToWorld({ x: p1.x - p0.x, y: p1.y - p0.y, z: p1.z - p0.z }).normalize();
-      effects.muzzle(gameToWorld(p0), dir, s.result.caliber);
+      effects.muzzle(gameToWorld(p0), dir, s.result.caliber, smoke);
     }
     if (opts.followCamera && this.lead) {
       const p0 = this.lead.result.trajectory[0]!;

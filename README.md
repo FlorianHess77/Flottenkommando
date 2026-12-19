@@ -623,6 +623,18 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
     Torpedos entstanden 6900 GL-Puffer in 6 s, keiner wurde freigegeben. Gemessen bei
     40 Torpedos: CPU je Bild 6,5 ms → 2,0 ms, Draw Calls konstant rund 54. Die Spuren laufen
     jetzt zum Ende hin aus.
+  - Partikel (Pulverdampf, Feuer, Gischt) sind auf dem Handy durch die Füllrate begrenzt, nicht
+    durch die CPU. Eine Salve eines Schlachtschiffs legte Dutzende Rauchwolken von über 100 m
+    übereinander. Aus der Nähe deckte jede den ganzen Bildschirm, und die Bildrate fiel für
+    Sekunden auf ein Drittel. Jetzt:
+    - Tote Teilchen werden gar nicht mehr gerastert. Vorher liefen sie mit Alpha 0 trotzdem
+      durch den Fragment-Shader.
+    - Ein Teilchen ist auf dem Bildschirm höchstens 80 % der Bildhöhe groß. Ab 36 % blendet es
+      aus.
+    - Das Wolkenrauschen hat nur noch eine Oktave.
+    - Bei mehreren Türmen erzeugt jeder Turm weniger Dampf (Faktor 1,4/√Türme).
+    Gemessen in einer festen Szene, 150 m vom Schlachtschiff, zwei Salven: vorher 14 → 4 fps,
+    jetzt 14 → 9–15 fps. Aus normalem Abstand sieht der Dampf gleich aus.
   - Die Spiellogik braucht pro Bild 0,2–0,5 ms; Partie → Menü → Testfahrt hinterlässt keine
     Geometrien oder Objekte (kein Speicherleck).
 - Kleine Handys im Querformat (Höhe ≤ 380 px, z. B. 740 × 360): kompaktere Bedienleisten. In der
