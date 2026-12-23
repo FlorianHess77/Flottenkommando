@@ -86,6 +86,11 @@ export class CameraRig {
     return this.overview;
   }
 
+  /** Zielwerte der Kamera (Wischen und Zoomen ändern sie sofort, die Kamera folgt weich). */
+  get goalView(): { yaw: number; pitch: number; distance: number } {
+    return { yaw: this.goalYaw, pitch: this.goalPitch, distance: this.goalDistance };
+  }
+
   setTarget(v: THREE.Vector3, instant = false): void {
     this.goalTarget.copy(v);
     if (instant) this.target.copy(v);

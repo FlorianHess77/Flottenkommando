@@ -37,7 +37,8 @@ export class ReplayScreen implements Screen {
     this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
   };
   private readonly onPointerMove = (e: PointerEvent): void => {
-    if (!this.down || !this.player.autoCamera) return;
+    // Beim Folgen dreht/zoomt Wischen die Verfolgerkamera; nur in der Übersicht wird die Kamera frei
+    if (!this.down || !this.player.autoCamera || this.player.cameraMode === 'follow') return;
     if (Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) > 10) {
       this.player.autoCamera = false;
       this.refresh();
@@ -65,7 +66,7 @@ export class ReplayScreen implements Screen {
     this.playBtn = button('❚❚', () => this.togglePlay(), 'small');
     this.speedBtn = button('1×', () => { this.speedIdx = (this.speedIdx + 1) % SPEEDS.length; this.player.speed = SPEEDS[this.speedIdx]!; this.refresh(); }, 'small');
     this.camBtn = button('Übersicht', () => { this.player.cameraMode = 'overview'; this.player.autoCamera = true; this.refresh(); }, 'small');
-    this.followBtn = button('🎥 Folgen', () => { this.player.cameraMode = 'follow'; this.player.autoCamera = true; this.refresh(); }, 'small');
+    this.followBtn = button('🎥 Folgen', () => { this.player.cameraMode = 'follow'; this.player.autoCamera = true; this.player.resetFollowView(); this.refresh(); }, 'small');
     this.followRow = el('div', { class: 'row replay-follow' },
       button('◀', () => this.player.followNext(-1), 'small'), this.followName, button('▶', () => this.player.followNext(1), 'small'));
     this.recBtn = button('Als Video speichern', () => this.record(), 'small');

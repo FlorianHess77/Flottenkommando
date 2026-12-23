@@ -524,10 +524,13 @@ export class GameScreen implements Screen {
   /** Schadensbericht mit Schiffsdiagramm und Schwerpunkt der Schadenskontrolle. */
   private openDamageCard(shipId: string): void {
     const ship = this.state.ships.find((s) => s.id === shipId);
-    if (!ship || (ship.sunk && ship.owner !== this.me)) return;
+    // Nach Spielende sind alle Berichte offen (auch die des Gegners), aber nur zum Ansehen
+    const over = this.mode === 'over';
+    if (!ship || (ship.sunk && ship.owner !== this.me && !over)) return;
     const spec = SHIP_CLASSES[ship.classId];
     const d = ship.damage;
     const sunk = ship.sunk;
+    const readOnly = sunk || over;
     const close = (): void => overlay.remove();
     const flood = floodFraction(ship);
     const leakRate = d.leaks.reduce((a, l) => a + l.rate, 0);
@@ -567,7 +570,7 @@ export class GameScreen implements Screen {
     };
     const overlay = el('div', { class: 'overlay' }, el('div', { class: 'card damage-card' },
       el('div', { class: 'dmg-head' },
-        el('div', {}, el('h2', { text: ship.name }), el('span', { class: 'sub', text: `${spec.name} · ${sunk ? 'Abschlussbericht' : 'Schadensbericht'}` })),
+        el('div', {}, el('h2', { text: ship.name }), el('span', { class: 'sub', text: `${spec.name}${playerById(this.state, ship.owner) && ship.owner !== this.me ? ` · ${playerById(this.state, ship.owner)!.name}` : ''} · ${readOnly ? 'Abschlussbericht' : 'Schadensbericht'}` })),
         button('✕', close, 'small')),
       el('div', { class: 'dmg-layout' },
         el('div', { class: 'dmg-left' }, sideView(ship), topView(ship), this.hitLegend(ship)),
@@ -575,10 +578,10 @@ export class GameScreen implements Screen {
           el('div', { class: 'dmg-gauge-wrap' }, listGauge(ship),
             el('span', { class: 'sub', text: `Schlagseite · kentert ab ${CAPSIZE_LIST_DEG}°` })),
           stats)),
-      sunk
-        ? el('div', { class: 'dmg-dc dmg-sunk' },
-          el('span', { class: 'label', text: '⚓ Versenkt' }),
-          el('span', { class: 'dmg-hint', text: `${ship.sunkRound !== null ? `Runde ${ship.sunkRound} · ` : ''}${SINK_CAUSE_LABEL[d.sinkCause ?? 'structure']}` }))
+      readOnly
+        ? el('div', { class: `dmg-dc ${sunk ? 'dmg-sunk' : ''}` },
+          el('span', { class: 'label', text: sunk ? '⚓ Versenkt' : 'Überstanden' }),
+          el('span', { class: 'dmg-hint', text: sunk ? `${ship.sunkRound !== null ? `Runde ${ship.sunkRound} · ` : ''}${SINK_CAUSE_LABEL[d.sinkCause ?? 'structure']}` : 'Zustand bei Spielende' }))
         : el('div', { class: 'dmg-dc' },
           el('span', { class: 'label', text: 'Schadenskontrolle' }),
           ...(['balanced', 'fires', 'flooding', 'repair'] as const).map((fc) =>
@@ -884,13 +887,18 @@ export class GameScreen implements Screen {
       el('tr', {},
         el('td', {}, el('span', { class: 'dot', style: `background:${colorCss(p.color)}` }), p.name),
         el('td', { text: `${p.sunkTonnage.toLocaleString('de-DE')} t versenkt` }),
-        el('td', { text: `${shipsOf(this.state, p.id).length} Schiffe übrig` })));
+        el('td', { text: `${shipsOf(this.state, p.id).length} ${shipsOf(this.state, p.id).length === 1 ? 'Schiff' : 'Schiffe'} übrig` })));
     this.setOverlay(el('div', { class: 'overlay' }, el('div', { class: 'card title-card' },
       el('div', { class: 'label', text: `Partie beendet nach Runde ${Math.min(this.state.round, this.state.options.roundLimit || this.state.round)}` }),
       el('div', { class: 'handover-name' }, winner
         ? el('span', {}, el('span', { class: 'dot', style: `background:${colorCss(winner.color)};width:18px;height:18px` }), `${winner.name} gewinnt!`)
         : 'Unentschieden'),
       el('table', { class: 'info', style: 'margin:0 auto 14px;text-align:left' }, ...rows),
+      el('div', { class: 'label', text: 'Schadensberichte' }),
+      el('div', { class: 'result-ships' }, ...this.state.players.map((p) => el('div', { class: 'row wrap result-ship-row' },
+        el('span', { class: 'dot', style: `background:${colorCss(p.color)}` }),
+        ...this.state.ships.filter((s) => s.owner === p.id).map((s) =>
+          button(`${s.sunk ? '⚓ ' : ''}${s.name}`, () => this.openDamageCard(s.id), `small ${s.sunk ? 'sunk' : ''}`))))),
       el('div', { class: 'row', style: 'justify-content:center' },
         button('▶ Video-Rückblick', () => this.deps.replay(this.state), 'primary'),
         button('Karte ansehen', () => { this.setOverlay(null); this.engine.rig.toggleOverview(); this.action.replaceChildren(button('Zum Hauptmenü', () => this.deps.gameFinished(), 'primary')); }),

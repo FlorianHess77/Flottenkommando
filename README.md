@@ -44,7 +44,8 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    einstellen (Zerstörer 100, Leichter Kreuzer 180, Schwerer Kreuzer 240, Schlachtschiff 400,
    U-Boot 120, Flugzeugträger 380 Punkte; höchstens 8 Schiffe) oder eine **Vorlage** wählen
    (Ausgewogen, Schlachtlinie, Trägerverband, Kreuzergeschwader, Wolfsrudel, Kleiner Verband).
-   „wie Spieler 1“ übernimmt die Flotte des ersten Spielers. Wer neu ist: **Anleitung** im Hauptmenü.
+   „wie Spieler 1“ übernimmt die Flotte des ersten Spielers. Zu Beginn ist keine Flotte gewählt
+   („Partie starten“ geht erst, wenn jeder Spieler mindestens ein Schiff hat). Wer neu ist: **Anleitung** im Hauptmenü.
 2. **Übergabe:** Vor jedem Zug verdeckt ein Bildschirm alles: „Gib das Gerät an …“. Erst wenn
    der richtige Spieler tippt, geht es weiter.
 3. **Bewegung planen:** Für jedes eigene Schiff (Wechsel mit ◀ ▶ oder durch Antippen des
@@ -138,7 +139,14 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
      Schussrichtung, damit Mündungsfeuer und Granaten im Bild sind. Geht es unter, bleibt sie bis
      zum Untergang und wechselt dann zum nächsten Schiff (bevorzugt derselbe Spieler).
    - **Übersicht:** kreist über allen Schiffen, mit Nahaufnahmen von Salven und Versenkungen.
-   - Wischen übernimmt die Kamera von Hand; ein Kamera-Knopf gibt sie zurück.
+   - Beim **Folgen** dreht und neigt Wischen die Verfolgerkamera, zwei Finger bzw. das Mausrad
+     zoomen. Die Kamera bleibt dabei am Schiff. Der eigene Blickwinkel bleibt auch beim
+     Schiffswechsel erhalten, erneutes Tippen auf **🎥 Folgen** setzt ihn zurück.
+   - In der **Übersicht** übernimmt Wischen die Kamera von Hand; ein Kamera-Knopf gibt sie zurück.
+   - **Treffer** erscheinen wie im Spiel als Text über dem getroffenen Schiff, z. B. „Durchschlag –
+     Brücke“ oder „Torpedotreffer: …“. Die Einzelheiten kommen aus dem Trefferprotokoll des
+     Ziels (gleiche Runde, Waffe, Kaliber und Schütze). Findet sich kein passender Eintrag, steht
+     nur „Treffer!“ da. Auch der Einschlag sieht je nach Wirkung unterschiedlich aus.
    - Die Türme schwenken vor jeder Salve auf das Ziel und heben die Rohre an. Granaten fliegen
      mit Leuchtspur aus den Mündungen, die Rohre federn zurück.
    Tempo ½× / 1× / 2× / 4×, Pause, Spulen durch Tippen auf den Fortschrittsbalken.
@@ -264,8 +272,11 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   Kollisionen sinken nicht automatisch, können ein Schiff aber über die Struktur versenken.
 - Start: Jeder Spieler beginnt am Kartenrand (Spieler 1 im Süden, die anderen gleichmäßig
   verteilt) in Dwarslinie mit 750 m Abstand, alle mit halber Fahrt Richtung Kartenmitte.
-- Standardflotte „Ausgewogen“: Flugzeugträger, Schlachtschiff, Schwerer Kreuzer, Zerstörer,
-  U-Boot (1240 Punkte, daher Standardbudget 1250).
+- Vorlage „Ausgewogen“: Flugzeugträger, Schlachtschiff, Schwerer Kreuzer, Zerstörer, U-Boot
+  (1240 Punkte, daher Standardbudget 1250). Eine neue Partie beginnt mit leerer Flotte.
+- Ergebnisbildschirm: Unter „Schadensberichte“ steht jedes Schiff aller Spieler (versenkte mit ⚓).
+  Ein Tipp öffnet den Abschlussbericht. Nach Spielende darf jeder auch die Berichte des Gegners
+  sehen. Die Schadenskontrolle ist dort ausgeblendet.
 - Der Übergabebildschirm ist undurchsichtig. Nach einem Neustart der App erscheint immer zuerst
   die Übergabe, damit niemand fremde Planungen sieht.
 - Die Android-Zurück-Taste öffnet das Pausenmenü, statt die App zu schließen.

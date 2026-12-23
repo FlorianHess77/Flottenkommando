@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { SHIP_CLASSES, SHIP_CLASS_ORDER, type ShipClassId } from '../core/config/ships';
 import { NATIONS, NATION_ORDER, PLAYER_COLORS, type NationId } from '../core/config/nations';
 import {
-  DEFAULT_FLEET, FLEET_BUDGET, FLEET_BUDGETS, FLEET_PRESETS, MAX_FLEET_SIZE, fleetCost, fleetProblem,
+  FLEET_BUDGET, FLEET_BUDGETS, FLEET_PRESETS, MAX_FLEET_SIZE, fleetCost, fleetProblem,
   type GameSetup, type PlayerSetup,
 } from '../core/setup';
 import type { Engine } from '../render/engine';
@@ -66,7 +66,7 @@ export class SetupScreen implements Screen {
     name: `Spieler ${i + 1}`,
     color: PLAYER_COLORS[i]!.hex,
     nation: nation as NationId,
-    fleet: [...DEFAULT_FLEET],
+    fleet: [],
   }));
 
   constructor(ui: HTMLElement, private readonly onStart: (setup: GameSetup) => void, private readonly onBackToMenu: () => void) {

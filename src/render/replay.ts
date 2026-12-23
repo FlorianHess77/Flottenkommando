@@ -3,7 +3,9 @@ import { SHIP_CLASSES } from '../core/config/ships';
 import { NATIONS } from '../core/config/nations';
 import { AIR_ALTITUDE } from '../core/air';
 import type { HistoryRound } from '../core/history';
-import type { FlightEvent, GameState, PlayerId, TorpedoRunEvent } from '../core/state';
+import type { FlightEvent, GameState, HitKind, HitRecord, PlayerId, TorpedoRunEvent } from '../core/state';
+import { OUTCOME_LABEL, ZONE_LABEL } from '../core/armor';
+import type { FloatingTextStyle } from './effects';
 import type { Engine } from './engine';
 import type { Effects } from './effects';
 import { ShipView, toWorld } from './shipView';
@@ -55,6 +57,8 @@ interface Shell {
   x1: number; y1: number;
   t0: number; dur: number; h: number;
   hit: boolean; caliber: number; done: boolean;
+  /** Runde (Spielrunde) und Spieler des Schützen – für die Treffermeldung */
+  round: number; owner: PlayerId | null;
 }
 
 const TRAIL_N = 12;
@@ -113,6 +117,13 @@ export class ReplayPlayer {
   private focus: { pos: THREE.Vector3; dist: number; until: number; prio: number } | null = null;
   onRound: ((roundIndex: number) => void) | null = null;
   private lastRound = -1;
+  /** Eigene Kameraführung beim Folgen: Wischen dreht/neigt, Zoomen ändert den Abstand */
+  private userYaw = 0;
+  private userPitch = 0;
+  private userZoom = 1;
+  private lastView: { yaw: number; pitch: number; distance: number } | null = null;
+  /** Bereits gezeigte Einträge der Trefferprotokolle (jeder Treffer wird nur einmal gemeldet) */
+  private readonly shownHits = new Set<HitRecord>();
 
   constructor(private readonly engine: Engine, private readonly effects: Effects, private readonly state: GameState) {
     this.rounds = state.history;
@@ -175,7 +186,7 @@ export class ReplayPlayer {
       r.shots.forEach((sh, i) => {
         const tf = t0 + D * (0.3 + 0.5 * (n > 1 ? i / (n - 1) : 0));
         acts.push({ t: Math.max(0, tf - AIM_LEAD), run: () => this.aim(sh.s, sh.c, sh.i[0]) });
-        acts.push({ t: tf, run: () => this.fireShot(sh.s, sh.c, sh.x, sh.y, sh.i, tf) });
+        acts.push({ t: tf, run: () => this.fireShot(sh.s, sh.c, sh.x, sh.y, sh.i, tf, r.round) });
       });
       for (const [x, y] of r.torps) acts.push({ t: t0 + D * 0.4, run: () => this.effects.splash(toWorld(x, y, new THREE.Vector3()), 70) });
       r.dc.forEach(([x, y], i) => {
@@ -184,7 +195,12 @@ export class ReplayPlayer {
       });
       for (const e of r.events) {
         if (e.kind === 'torpedoRun' && e.hit) {
-          acts.push({ t: t0 + D, run: () => { const p = toWorld(e.toX, e.toY, new THREE.Vector3()); this.effects.explosion(p.clone().setY(3), 14, true); this.effects.splash(p, 380); } });
+          acts.push({ t: t0 + D, run: () => {
+            const p = toWorld(e.toX, e.toY, new THREE.Vector3());
+            this.effects.explosion(p.clone().setY(3), 14, true);
+            this.effects.splash(p, 380);
+            this.showHit(e.hit!, r.round, 'torpedo', null, e.owner);
+          } });
         } else if (e.kind === 'flight' && e.attack) {
           const a = e.attack;
           acts.push({ t: t0 + D * (0.45 + 0.55 * a.at), run: () => this.airStrike(e) });
@@ -247,7 +263,7 @@ export class ReplayPlayer {
     return able.length > 0 ? able : list;
   }
 
-  private fireShot(shooter: string, caliber: number, x: number, y: number, impacts: [number, number, number][], t: number): void {
+  private fireShot(shooter: string, caliber: number, x: number, y: number, impacts: [number, number, number][], t: number, round: number): void {
     const tr = this.tracks.find((s) => s.id === shooter);
     const origin = tr ? tr.view.position : toWorld(x, y, new THREE.Vector3());
     const fx = origin.x, fy = -origin.z;
@@ -297,8 +313,43 @@ export class ReplayPlayer {
       trail.frustumCulled = false;
       trail.visible = false;
       this.engine.scene.add(mesh, trail);
-      this.shells.push({ mesh, trail, trailPos, from: m.pos.clone(), x1: ix, y1: iy, t0: t + i * 0.04, dur: 0.8 + dist / 6000, h: Math.max(60, dist * 0.12), hit: hit === 1, caliber, done: false });
+      this.shells.push({ mesh, trail, trailPos, from: m.pos.clone(), x1: ix, y1: iy, t0: t + i * 0.04, dur: 0.8 + dist / 6000, h: Math.max(60, dist * 0.12), hit: hit === 1, caliber, done: false, round, owner: tr?.owner ?? null });
     });
+  }
+
+  /** Schiff am Einschlagpunkt (nächstes sichtbares innerhalb seiner Länge). */
+  private shipAt(x: number, y: number): ShipTrack | null {
+    let best: { tr: ShipTrack; d: number } | null = null;
+    for (const tr of this.tracks) {
+      if (!tr.view.model.root.visible) continue;
+      const p = tr.view.position;
+      const d = Math.hypot(p.x - x, -p.z - y);
+      if (d < SHIP_CLASSES[tr.classId].length * 0.8 && (!best || d < best.d)) best = { tr, d };
+    }
+    return best?.tr ?? null;
+  }
+
+  /**
+   * Treffermeldung über dem Schiff wie im Spiel. Die Einzelheiten stammen aus dem
+   * Trefferprotokoll des Ziels (Runde, Waffe, Schütze); fehlt ein passender Eintrag, steht nur
+   * „Treffer!“ da.
+   */
+  private showHit(shipId: string, round: number, kind: HitKind, caliber: number | null, by: PlayerId | null): HitRecord | null {
+    const tr = this.tracks.find((t) => t.id === shipId);
+    const ship = this.state.ships.find((s) => s.id === shipId);
+    if (!tr || !ship) return null;
+    const rec = ship.damage.hitLog.find((h) => !this.shownHits.has(h) && h.round === round && h.kind === kind
+      && (caliber === null || h.caliber === caliber) && (by === null || h.by === by)) ?? null;
+    if (rec) this.shownHits.add(rec);
+    const pos = tr.view.position.clone().setY(30);
+    let text = kind === 'torpedo' ? `Torpedotreffer: ${tr.name}` : 'Treffer!';
+    let style: FloatingTextStyle = 'bad';
+    if (rec && kind === 'shell' && rec.outcome && rec.zone) {
+      text = `${OUTCOME_LABEL[rec.outcome]} – ${ZONE_LABEL[rec.zone]}`;
+      style = rec.outcome === 'penetration' || rec.outcome === 'heHit' ? 'bad' : rec.outcome === 'overpenetration' ? 'neutral' : 'info';
+    }
+    this.effects.floatingText(pos, text, style);
+    return rec;
   }
 
   private setFocus(pos: THREE.Vector3, dist: number, until: number, prio: number): void {
@@ -328,6 +379,7 @@ export class ReplayPlayer {
     this.effects.clear();
     this.focus = null;
     this.followAim = null;
+    this.shownHits.clear();
     for (const tr of this.tracks) {
       tr.view.sink = 0; tr.view.listAngle = 0; tr.view.trimAngle = 0; tr.view.wake.reset();
       for (const t of tr.turrets) {
@@ -467,7 +519,12 @@ export class ReplayPlayer {
         s.done = true;
         this.removeShell(s);
         const p = toWorld(s.x1, s.y1, new THREE.Vector3());
-        if (s.hit) this.effects.shellHit(p.clone().setY(6), s.caliber, 'penetration');
+        if (s.hit) {
+          const ship = this.shipAt(s.x1, s.y1);
+          const rec = ship ? this.showHit(ship.id, s.round, 'shell', s.caliber, s.owner) : null;
+          const o = rec?.outcome;
+          this.effects.shellHit(p.clone().setY(6), s.caliber, !o || o === 'penetration' ? 'penetration' : o === 'heHit' ? 'he' : o === 'overpenetration' ? 'over' : 'blocked');
+        }
         else this.effects.splash(p, s.caliber);
         continue;
       }
@@ -499,6 +556,7 @@ export class ReplayPlayer {
       this.engine.markers.remove(`rpa-${id}`);
     }
     if (this.autoCamera) this.frameCamera(false, dt);
+    else this.lastView = null;
   }
 
   private drawTorpedo(e: TorpedoRunEvent, f: number, active: Set<string>): void {
@@ -539,8 +597,16 @@ export class ReplayPlayer {
    * Schulter in Schussrichtung; sinkt es, bleibt die Kamera bis zum Untergang und wechselt dann
    * zum nächsten Schiff. Übersicht: kreist über allen Schiffen und springt zu Ereignissen.
    */
+  /** Eigene Kameraführung beim Folgen zurücksetzen. */
+  resetFollowView(): void {
+    this.userYaw = 0;
+    this.userPitch = 0;
+    this.userZoom = 1;
+  }
+
   private frameCamera(instant: boolean, dt = 0): void {
     if (this.cameraMode === 'follow' && this.frameFollow(instant, dt)) return;
+    this.lastView = null;
     const alive = this.tracks.filter((tr) => tr.view.model.root.visible);
     const list = alive.length > 0 ? alive : this.tracks;
     if (list.length === 0) return;
@@ -587,6 +653,14 @@ export class ReplayPlayer {
       pitch = 0.14;
     }
     if (tr.view.sink > 0) { goalDist *= 1.4; pitch = 0.26; }
+    // Hat der Spieler gewischt oder gezoomt? Die Kamera hat dann andere Zielwerte als zuletzt gesetzt.
+    const rig = this.engine.rig;
+    if (this.lastView) {
+      const g = rig.goalView;
+      this.userYaw += g.yaw - this.lastView.yaw;
+      this.userPitch += g.pitch - this.lastView.pitch;
+      if (this.lastView.distance > 0) this.userZoom = Math.min(8, Math.max(0.25, this.userZoom * (g.distance / this.lastView.distance)));
+    }
     const goal = tr.view.position.clone().setY(0);
     if (instant) {
       this.camTarget.copy(goal);
@@ -601,8 +675,13 @@ export class ReplayPlayer {
       d = Math.atan2(Math.sin(d), Math.cos(d));
       this.camYaw += d * Math.min(1, dt * 1.1 * sp);
     }
-    this.engine.rig.setTarget(this.camTarget, true);
-    this.engine.rig.setView(this.camYaw, pitch, this.camDist, true);
+    const yaw = this.camYaw + this.userYaw;
+    const p = Math.min(1.45, Math.max(0.03, pitch + this.userPitch));
+    this.userPitch = p - pitch;
+    const dist = this.camDist * this.userZoom;
+    rig.setTarget(this.camTarget, true);
+    rig.setView(yaw, p, dist, true);
+    this.lastView = { yaw, pitch: p, distance: dist };
     return true;
   }
 
