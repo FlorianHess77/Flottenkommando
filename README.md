@@ -639,6 +639,10 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
     Geometrien oder Objekte (kein Speicherleck).
 - Kleine Handys im Querformat (Höhe ≤ 380 px, z. B. 740 × 360): kompaktere Bedienleisten. In der
   Feuerphase sitzt „Zug beenden ✓“ oben rechts, damit das Waffenpanel nie den FEUER-Knopf verdeckt.
+- Treffertexte über den Schiffen überlappen sich nicht mehr. Jedes Bild wird geprüft: Stößt ein
+  Text an einen älteren, rutscht er darüber (weich animiert). Ältere Texte behalten ihren Platz,
+  die Liste wächst also nach oben. Gleichzeitig stehen höchstens 7 Texte, die ältesten blenden
+  dann schneller aus.
 - Kartenmodus: Das Meer wird zur Seekarte mit 1-km-Gitter und Rand, Schiffe erscheinen als
   bildschirmfeste Pfeile. Die Pfeile erscheinen auch, wenn man weit herauszoomt.
 

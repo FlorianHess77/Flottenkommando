@@ -29,9 +29,12 @@ function randDir(): THREE.Vector3 {
 
 export type FloatingTextStyle = 'good' | 'bad' | 'neutral' | 'info';
 
+/** Höchstens so viele schwebende Texte gleichzeitig */
+const MAX_LABELS = 7;
+
 export class Effects {
   private readonly list: Effect[] = [];
-  private readonly labels: { el: HTMLElement; pos: THREE.Vector3; age: number; life: number; text: string; count: number }[] = [];
+  private readonly labels: { el: HTMLElement; pos: THREE.Vector3; age: number; life: number; text: string; count: number; w: number; h: number; lift: number }[] = [];
   private readonly labelLayer: HTMLElement;
 
   constructor(private readonly engine: Engine, uiRoot: HTMLElement) {
@@ -329,7 +332,10 @@ export class Effects {
     el.textContent = text;
     el.style.cssText = `position:absolute;left:0;top:0;font-weight:800;font-size:17px;color:${colors[style]};text-shadow:0 1px 3px #000,0 0 8px rgba(0,0,0,.7);white-space:nowrap;will-change:transform`;
     this.labelLayer.append(el);
-    this.labels.push({ el, pos: pos.clone(), age: 0, life, text, count: 1 });
+    this.labels.push({ el, pos: pos.clone(), age: 0, life, text, count: 1, w: el.offsetWidth || text.length * 9, h: el.offsetHeight || 22, lift: 0 });
+    // Zu viele gleichzeitig: die ältesten zügig ausblenden
+    const alive = this.labels.filter((l) => l.life - l.age > 0.6);
+    for (let i = 0; i < alive.length - MAX_LABELS; i++) alive[i]!.life = Math.min(alive[i]!.life, alive[i]!.age + 0.6);
   }
 
   update(dt: number): void {
@@ -355,12 +361,15 @@ export class Effects {
     const cam = this.engine.rig.camera;
     const w = this.engine.canvas.clientWidth, h = this.engine.canvas.clientHeight;
     const v = new THREE.Vector3();
-    for (let i = this.labels.length - 1; i >= 0; i--) {
+    // Erst alle Ankerpunkte projizieren, dann überlappende Texte nach oben schieben: ältere
+    // Texte behalten ihren Platz, neuere weichen aus. Der Versatz folgt weich, damit nichts springt.
+    const placed: { x: number; y: number; w: number; h: number }[] = [];
+    for (let i = 0; i < this.labels.length; i++) {
       const l = this.labels[i]!;
       l.age += dt;
       if (l.age >= l.life) {
         l.el.remove();
-        this.labels.splice(i, 1);
+        this.labels.splice(i--, 1);
         continue;
       }
       v.copy(l.pos);
@@ -368,8 +377,21 @@ export class Effects {
       const visible = v.z < 1 && v.z > -1;
       l.el.style.display = visible ? '' : 'none';
       if (!visible) continue;
-      const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h - l.age * 22;
-      l.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+      if (l.w === 0) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
+      const x = (v.x * 0.5 + 0.5) * w;
+      const y0 = (-v.y * 0.5 + 0.5) * h - l.age * 18;
+      // gewünschte Unterkante y; Rechteck [x−w/2, x+w/2] × [y−h, y]
+      let y = y0;
+      for (let tries = 0; tries < 12; tries++) {
+        const hit = placed.find((r) => Math.abs(r.x - x) < (r.w + l.w) / 2 + 6 && y > r.y - r.h - 2 && y - l.h < r.y + 2);
+        if (!hit) break;
+        y = hit.y - hit.h - 3;
+      }
+      const target = y0 - y;
+      l.lift = l.age < dt * 1.5 ? target : l.lift + (target - l.lift) * (1 - Math.exp(-dt * 12));
+      const yy = y0 - l.lift;
+      placed.push({ x, y: Math.min(yy, y), w: l.w, h: l.h });
+      l.el.style.transform = `translate(${x}px, ${yy}px) translate(-50%, -100%)`;
       l.el.style.opacity = String(Math.min(1, (l.life - l.age) / 0.6));
     }
   }
