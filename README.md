@@ -375,9 +375,33 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   per Strahl auf die echte Modelloberfläche gesetzt (Rumpf, Aufbauten oder Turm) und dreht mit dem
   Turm mit. Spuren sind Teil des Spielstands (höchstens 40 je Schiff) und erscheinen erst, wenn die
   Granate einschlägt.
-- **Einschlagseffekte** je nach Ergebnis: Durchschlag = großer Feuerball, Trümmer und schwarzer
-  Rauch; HE-Treffer = breiter Feuerball mit Rauch; Durchschuss = kleiner Blitz; Abpraller = Funken
-  ohne Feuer. Bomben- und Torpedotreffer zeigen zusätzlich einen Feuerball, ein Magazintreffer eine
+- **Einschlagseffekte** laufen in Stufen ab, wie im Kino. Die Größen sind auf das Kaliber
+  skaliert (Faktor 0,6 + Kaliber/381 mm).
+  - **Durchschlag:**
+    - Einschlagblitz mit Funken an der Bordwand.
+    - Nach 0,1 s Zünderverzögerung folgt die Explosion im Schiff: ein greller Blitz, der das
+      Schiff anstrahlt, und eine leuchtende Druckwelle (zur Kamera gedreht) plus ein Ring auf dem
+      Wasser.
+    - Ein Feuerball schlägt aus dem Einschussloch zurück, gegen die Flugrichtung der Granate. Er
+      glüht von weiß über orange nach dunkelrot und geht dann in schwarzen Rauch über.
+    - Brennende Splitter fliegen im Bogen davon und ziehen Rauchfahnen; fallen sie ins Wasser,
+      spritzt es.
+    - Zwei bis vier Sekunden züngeln danach Flammen aus dem Loch, darüber steigt eine Rauchsäule.
+  - **Sprenggranate:** sofortiger, breiter Feuerball mit Druckwelle, brennenden Splittern,
+    Nachglühen und schwarzem Rauch.
+  - **Durchschuss:** Blitz am Einschuss und kurz darauf ein Austrittsblitz mit Splittern auf der
+    anderen Schiffsseite.
+  - **Abgewehrt/Abpraller:** greller Funkenschlag und ein kurzer Feuerstoß der außen zerplatzten
+    Ladung. Die abprallende Granate saust als Funkenspur davon, dazu eine graue Wolke.
+  - **Zeitlupe:** Mit Granatenkamera läuft der erste Treffer einer Salve 1,3 s in Zeitlupe. Sie
+    beginnt bei 28 % Tempo und läuft auf volle Geschwindigkeit hoch. Granaten und alle Effekte
+    werden gemeinsam langsamer.
+  - Technik: Verzögerte Teilschritte und Splitterspuren laufen über Effekt-Zeitgeber. Sie folgen
+    Zeitlupe und Wiedergabetempo des Rekorders. Die Druckwelle ist ein kleiner eigener Shader
+    (weicher Ring) und wird beim Partiestart mit vorgewärmt. Die Kapazität der Partikelsysteme
+    wurde erhöht (Feuer 2400, Rauch 2600, Funken 2000). Teure Füllrate entsteht dadurch nicht, weil
+    tote Teilchen nicht gerastert werden.
+  - Bomben- und Torpedotreffer zeigen zusätzlich einen Feuerball, ein Magazintreffer eine
   zweite, große Explosion. Gleiche Schadenstexte am selben Ort werden zu „×n“ zusammengefasst,
   statt sich zu stapeln.
 - **Abschuss und Einschläge (Partikeleffekte):** Alle Feuer-, Rauch-, Gischt- und Funkeneffekte

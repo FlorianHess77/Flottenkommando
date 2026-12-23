@@ -13,6 +13,8 @@ export function gameToWorld(p: { x: number; y: number; z: number }, out = new TH
 }
 
 /** Stützpunkte der Leuchtspur */
+/** Dauer der Zeitlupe nach dem ersten Treffer (echte Sekunden) */
+const SLOWMO_SECONDS = 1.3;
 const TRAIL_N = 24;
 
 let glowTexture: THREE.CanvasTexture | null = null;
@@ -137,9 +139,21 @@ export class SalvoAnimation {
     return this.resolve === null;
   }
 
+  /** Zeitlupe nach dem ersten Treffer (Granatenkamera): verbleibende Sekunden */
+  private slowmo = 0;
+  private slowDone = false;
+  private finishing = false;
+
   update(dt: number): void {
     if (this.done) return;
-    this.t += dt * this.speed;
+    let f = 1;
+    if (this.slowmo > 0) {
+      const u = 1 - this.slowmo / SLOWMO_SECONDS;
+      f = 0.28 + 0.72 * u * u;
+      this.slowmo -= dt;
+    }
+    this.effects.timeScale = f;
+    this.t += dt * this.speed * f;
     for (const s of this.shells) {
       const lt = this.t - s.delay;
       if (s.done) continue;
@@ -190,7 +204,11 @@ export class SalvoAnimation {
       const strong = r.hit.outcome === 'penetration';
       const magazine = r.hit.effects.includes('magazine');
       const o = r.hit.outcome;
-      this.effects.shellHit(pos, r.caliber, o === 'penetration' ? 'penetration' : o === 'heHit' ? 'he' : o === 'overpenetration' ? 'over' : 'blocked');
+      const tr = r.trajectory, a = tr[Math.max(0, tr.length - 2)]!, b = tr[tr.length - 1]!;
+      const dir = gameToWorld({ x: b.x - a.x, y: b.y - a.y, z: b.z - a.z }).sub(gameToWorld({ x: 0, y: 0, z: 0 }));
+      this.effects.shellHit(pos, r.caliber, o === 'penetration' ? 'penetration' : o === 'heHit' ? 'he' : o === 'overpenetration' ? 'over' : 'blocked', dir);
+      // Kino-Moment: der erste Treffer läuft in Zeitlupe (nur mit Granatenkamera)
+      if (this.opts.followCamera && !this.slowDone && !this.finishing) { this.slowDone = true; this.slowmo = SLOWMO_SECONDS; }
       if (magazine) this.effects.explosion(pos, 45, true);
       if (magazine) this.effects.explosion(pos.clone().add(new THREE.Vector3(0, 25, 0)), 30, true);
       const style: FloatingTextStyle = strong || r.hit.outcome === 'heHit' ? 'good' : r.hit.outcome === 'overpenetration' ? 'neutral' : 'bad';
@@ -215,6 +233,8 @@ export class SalvoAnimation {
   /** Sofort beenden (Überspringen): alle restlichen Einschläge auslösen. */
   finish(): void {
     if (this.done) return;
+    this.finishing = true;
+    this.effects.timeScale = 1;
     for (const s of this.shells) if (!s.done) this.impact(s);
     for (const s of this.shells) {
       this.engine.scene.remove(s.sprite, s.trail);

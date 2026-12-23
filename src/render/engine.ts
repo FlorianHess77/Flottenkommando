@@ -1,5 +1,6 @@
 import { audio } from '../platform/audio';
 import * as THREE from 'three';
+import { makeShockMaterial } from './effects';
 import { CameraRig } from './cameraRig';
 import { Ocean, type Quality } from './ocean';
 import { Sky } from './sky';
@@ -149,6 +150,7 @@ export class Engine {
       new THREE.MeshLambertMaterial({ ...t }),
       new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
       ...allShipMaterials(),
+      makeShockMaterial(),
     ];
     const objs: THREE.Object3D[] = mats.map((m) => new THREE.Mesh((m as THREE.MeshBasicMaterial).vertexColors ? colorGeo : geo, m));
     const inst = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ ...t }), 1);

@@ -523,7 +523,8 @@ export class ReplayPlayer {
           const ship = this.shipAt(s.x1, s.y1);
           const rec = ship ? this.showHit(ship.id, s.round, 'shell', s.caliber, s.owner) : null;
           const o = rec?.outcome;
-          this.effects.shellHit(p.clone().setY(6), s.caliber, !o || o === 'penetration' ? 'penetration' : o === 'heHit' ? 'he' : o === 'overpenetration' ? 'over' : 'blocked');
+          const dir = new THREE.Vector3(s.x1 - s.from.x, -s.h * 0.5, -s.y1 - s.from.z);
+          this.effects.shellHit(p.clone().setY(6), s.caliber, !o || o === 'penetration' ? 'penetration' : o === 'heHit' ? 'he' : o === 'overpenetration' ? 'over' : 'blocked', dir);
         }
         else this.effects.splash(p, s.caliber);
         continue;
