@@ -155,6 +155,7 @@ export function createGame(setup: GameSetup): GameState {
         weapons: initialWeapons(spec),
         aim: {},
         destroyedMounts: [],
+        jammedMounts: [],
         fireControlPenalty: 1,
         damage: emptyDamage(),
         depth: 0,

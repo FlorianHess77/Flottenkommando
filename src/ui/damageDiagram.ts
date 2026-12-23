@@ -128,10 +128,11 @@ export function sideView(ship: ShipState): SVGSVGElement {
     const h = Math.max(6, (g.caliber / 381) * 13);
     const x = X(m.x * L), y = Y(Math.max(m.z, fb));
     const dead = ship.destroyedMounts.includes(i);
+    const jam = !dead && ship.jammedMounts.includes(i);
     const dir = Math.cos((m.facing * Math.PI) / 180) >= 0 ? 1 : -1;
     return `<g><line x1="${f(x)}" y1="${f(y - h * 0.55)}" x2="${f(x + dir * w * 0.95)}" y2="${f(y - h * (dead ? 0.1 : 0.75))}" stroke="${dead ? '#7a3a30' : '#9fb3c4'}" stroke-width="${f(Math.max(2, h * 0.28))}"/>`
-      + `<rect x="${f(x - w / 2)}" y="${f(y - h)}" width="${f(w)}" height="${f(h)}" rx="3" fill="${dead ? '#a8342a' : '#7d8c99'}"/>`
-      + (dead ? `<text x="${f(x)}" y="${f(y - h / 2 + 5)}" font-size="14" font-weight="800" text-anchor="middle" fill="#fff">✕</text>` : '') + '</g>';
+      + `<rect x="${f(x - w / 2)}" y="${f(y - h)}" width="${f(w)}" height="${f(h)}" rx="3" fill="${dead ? '#a8342a' : jam ? '#c08a1e' : '#7d8c99'}"/>`
+      + (dead || jam ? `<text x="${f(x)}" y="${f(y - h / 2 + 5)}" font-size="14" font-weight="800" text-anchor="middle" fill="#fff">${dead ? '✕' : '!'}</text>` : '') + '</g>';
   }).join('');
 
   // Alle Treffer: Seitentreffer an ihrer Höhe, Decktreffer auf Deckshöhe
@@ -189,10 +190,11 @@ export function topView(ship: ShipState): SVGSVGElement {
     const r = Math.max(4.5, (g.caliber / 381) * 12);
     const x = X(m.x * L), y = Y(m.y * B);
     const dead = ship.destroyedMounts.includes(i);
+    const jam = !dead && ship.jammedMounts.includes(i);
     const a = (m.facing * Math.PI) / 180;
     return `<line x1="${f(x)}" y1="${f(y)}" x2="${f(x + Math.cos(a) * r * 2.2)}" y2="${f(y + Math.sin(a) * r * 2.2)}" stroke="${dead ? '#7a3a30' : '#c3d0db'}" stroke-width="${f(Math.max(2, r * 0.35))}"/>`
-      + `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${dead ? '#a8342a' : '#7d8c99'}" stroke="#20262c"/>`
-      + (dead ? `<text x="${f(x)}" y="${f(y + 4.5)}" font-size="12" font-weight="800" text-anchor="middle" fill="#fff">✕</text>` : '');
+      + `<circle cx="${f(x)}" cy="${f(y)}" r="${f(r)}" fill="${dead ? '#a8342a' : jam ? '#c08a1e' : '#7d8c99'}" stroke="#20262c"/>`
+      + (dead || jam ? `<text x="${f(x)}" y="${f(y + 4.5)}" font-size="12" font-weight="800" text-anchor="middle" fill="#fff">${dead ? '✕' : '!'}</text>` : '');
   }).join('');
   const lastRound = Math.max(0, ...d.hitLog.map((h) => h.round));
   const holes = d.hitLog.map((h) => {
@@ -242,6 +244,7 @@ export function repairText(r: RepairRecord): { what: string; effect: string } {
     case 'engine': return { what: 'Maschine', effect: `+${n} % Leistung` };
     case 'fireControl': return { what: 'Feuerleitung', effect: `−${n} % Streuung` };
     case 'rudder': return { what: 'Ruder', effect: 'wieder klar' };
+    case 'turret': return { what: n === 1 ? 'Turm' : 'Türme', effect: n === 1 ? 'wieder einsatzbereit' : `${n} wieder einsatzbereit` };
   }
 }
 

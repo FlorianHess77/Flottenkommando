@@ -44,7 +44,15 @@ type Face = 'side' | 'top' | 'end';
 
 interface Box {
   u0: number; u1: number; v0: number; v1: number; h0: number; h1: number;
-  part: 'hull' | 'superstructure';
+  part: 'hull' | 'superstructure' | 'turret';
+  /** Lafette (nur bei part = 'turret') */
+  mount?: number;
+}
+
+/** Grundriss-Halbmesser und Höhe eines Geschützturms (m). */
+export function turretSize(spec: ShipClassSpec, group: 'main' | 'secondary'): { r: number; h: number } {
+  const B = spec.beam;
+  return group === 'main' ? { r: Math.max(3, B * 0.2), h: Math.max(1.8, B * 0.1) } : { r: Math.max(2, B * 0.1), h: Math.max(1.4, B * 0.06) };
 }
 
 export function shipBoxes(spec: ShipClassSpec, submerged = false): Box[] {
@@ -55,6 +63,13 @@ export function shipBoxes(spec: ShipClassSpec, submerged = false): Box[] {
     boxes.push({
       u0: -0.18 * L, u1: 0.22 * L, v0: -0.3 * B, v1: 0.3 * B,
       h0: spec.freeboard, h1: spec.freeboard + spec.superstructureHeight, part: 'superstructure',
+    });
+    // Geschütztürme als eigene Körper über dem Deck: auch seitliche Treffer treffen den Turm
+    spec.mounts.forEach((m, i) => {
+      if (m.group !== 'main' && m.group !== 'secondary') return;
+      const { r, h } = turretSize(spec, m.group);
+      const u = m.x * L, v = m.y * B;
+      boxes.push({ u0: u - r, u1: u + r, v0: v - r, v1: v + r, h0: spec.freeboard, h1: Math.max(m.z, spec.freeboard) + h, part: 'turret', mount: i });
     });
   }
   return boxes;
@@ -77,6 +92,8 @@ export interface BoxHit {
   t: number;
   face: Face;
   part: Box['part'];
+  /** getroffene Lafette (part = 'turret') */
+  mount?: number;
   local: Vec3;
 }
 
@@ -114,7 +131,7 @@ export function segmentShipHit(ship: ShipState, a: Vec3, b: Vec3, submerged = fa
     const r = segmentBox(la, lb, box);
     if (r && (!best || r.t < best.t)) {
       best = {
-        t: r.t, face: r.face, part: box.part,
+        t: r.t, face: r.face, part: box.part, mount: box.mount,
         local: { x: la.x + (lb.x - la.x) * r.t, y: la.y + (lb.y - la.y) * r.t, z: la.z + (lb.z - la.z) * r.t },
       };
     }
@@ -132,7 +149,7 @@ export interface ZoneInfo {
 
 /** Bestimmt Trefferzone und getroffene Panzerplatte (vor der Durchschlagsprüfung). */
 export function classifyHit(spec: ShipClassSpec, hit: BoxHit): ZoneInfo {
-  const L = spec.length, B = spec.beam;
+  const L = spec.length;
   const p = hit.local;
   const a: ArmorSpec = spec.armor;
   const normal: Vec3 = hit.face === 'top' ? { x: 0, y: 0, z: 1 } : hit.face === 'side' ? { x: 0, y: Math.sign(p.y) || 1, z: 0 } : { x: Math.sign(p.x) || 1, y: 0, z: 0 };
@@ -140,17 +157,9 @@ export function classifyHit(spec: ShipClassSpec, hit: BoxHit): ZoneInfo {
     if (p.x > 0.05 * L) return { zone: 'bridge', mountIndex: null, armor: a.bridge, normal };
     return { zone: 'midship', mountIndex: null, armor: Math.round(a.bridge * 0.4), normal };
   }
-  // Geschütztürme auf dem Oberdeck
-  if (p.z >= spec.freeboard - 1.5) {
-    let best: { i: number; d: number } | null = null;
-    spec.mounts.forEach((m, i) => {
-      if (m.group !== 'main' && m.group !== 'secondary') return;
-      const r = m.group === 'main' ? Math.max(3, B * 0.2) : Math.max(2, B * 0.1);
-      const d = Math.hypot(p.x - m.x * L, p.y - m.y * B);
-      if (d < r && (!best || d < best.d)) best = { i, d };
-    });
-    const found = best as { i: number; d: number } | null;
-    if (found) return { zone: 'turret', mountIndex: found.i, armor: a.turret, normal: hit.face === 'top' ? normal : { x: 0, y: Math.sign(p.y) || 1, z: 0 } };
+  if (hit.part === 'turret' && hit.mount !== undefined) {
+    const m = spec.mounts[hit.mount]!;
+    return { zone: 'turret', mountIndex: hit.mount, armor: m.group === 'secondary' ? a.secondary : a.turret, normal };
   }
   if (p.x > 0.32 * L) return { zone: 'bow', mountIndex: null, armor: hit.face === 'top' ? Math.round(a.deck * 0.5) : a.ends, normal };
   if (p.x < -0.32 * L) {

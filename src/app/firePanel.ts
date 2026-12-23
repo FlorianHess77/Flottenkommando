@@ -209,7 +209,7 @@ export class FirePanel {
         button('HE', () => this.changeAim({ ammo: 'HE' }), `small ${aim.ammo === 'HE' ? 'active' : ''}`),
         el('span', { class: 'label', style: 'font-size:10px', text: aim.ammo === 'AP' ? 'Panzer-\nsprenggr.' : 'Spreng-\ngranate' })),
       el('div', { class: 'sub', style: 'font-size:12px;color:var(--muted)' },
-        `${bearing}/${st.mounts.length} Lafetten · `, windArrow(w.windFrom), ` ${w.windSpeed.toFixed(0)} m/s · See ${w.seaState}`)));
+        `${bearing}/${st.mounts.length} Lafetten${st.mounts.some((m) => m.jammed) ? ` (${st.mounts.filter((m) => m.jammed).length} verklemmt)` : ''} · `, windArrow(w.windFrom), ` ${w.windSpeed.toFixed(0)} m/s · See ${w.seaState}`)));
 
     const assist = this.d.settings().aimAssist;
     this.d.bottom.replaceChildren(el('div', { class: 'panel rudder-panel', style: 'gap:4px;flex-wrap:wrap;justify-content:center' },

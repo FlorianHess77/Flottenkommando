@@ -63,7 +63,7 @@ export function mountCanBear(ship: ShipState, mount: MountSpec, bearing: number)
 }
 
 export interface GroupStatus {
-  mounts: { index: number; mount: MountSpec; canBear: boolean; destroyed: boolean }[];
+  mounts: { index: number; mount: MountSpec; canBear: boolean; destroyed: boolean; jammed: boolean }[];
   barrelsReady: number;
   salvosLeft: number;
   ammo: number;
@@ -77,7 +77,7 @@ export function groupStatus(ship: ShipState, group: GunGroupId, bearing: number)
   const mounts = spec.mounts
     .map((mount, index) => ({ index, mount }))
     .filter((m) => m.mount.group === group)
-    .map((m) => ({ ...m, canBear: mountCanBear(ship, m.mount, bearing), destroyed: ship.destroyedMounts.includes(m.index) }));
+    .map((m) => ({ ...m, canBear: mountCanBear(ship, m.mount, bearing), destroyed: ship.destroyedMounts.includes(m.index) || ship.jammedMounts.includes(m.index), jammed: ship.jammedMounts.includes(m.index) }));
   const barrelsReady = mounts.filter((m) => m.canBear && !m.destroyed).reduce((s, m) => s + m.mount.barrels, 0);
   return { mounts, barrelsReady, salvosLeft: Math.max(0, gun.salvosPerRound - ws.salvosFired), ammo: ws.ammo };
 }

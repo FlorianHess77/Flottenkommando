@@ -124,6 +124,8 @@ export function deserializeGame(json: string): GameState {
     // Trefferspuren kamen nachträglich hinzu: fehlende Liste ergänzen
     if (isObj(d) && !Array.isArray(d.holes)) d.holes = [];
     if (isObj(d) && !Array.isArray(d.hitLog)) d.hitLog = [];
+    // Verklemmte Lafetten kamen nachträglich hinzu
+    if (!Array.isArray(s.jammedMounts)) s.jammedMounts = [];
     // Reparaturprotokoll kam nachträglich hinzu
     if (isObj(d) && !Array.isArray(d.repairLog)) d.repairLog = [];
     if (!isObj(d) || !Array.isArray(d.fires) || !Array.isArray(d.leaks) || !isObj(d.water) || !num(d.engine)

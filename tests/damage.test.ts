@@ -127,6 +127,20 @@ describe('Rundenende: Brände, Wasser, Schadenskontrolle', () => {
     expect(rounds('fires')).toBeLessThan(rounds('flooding'));
   });
 
+  it('Turmtreffer ohne Durchschlag kann den Turm verklemmen, die Reparatur macht ihn frei', () => {
+    const g = game(['battleship'], 5);
+    const t = target(g);
+    const mi = SHIP_CLASSES.battleship.mounts.findIndex((m) => m.group === 'main');
+    let n = 0;
+    while (!t.jammedMounts.includes(mi) && n < 200) { applyHit(g, t, hit({ zone: 'turret', mountIndex: mi, outcome: 'noPenetration', damage: 2 }), 0, 'AP', 381); n++; }
+    expect(t.jammedMounts).toContain(mi);
+    expect(t.destroyedMounts).not.toContain(mi);
+    t.damage.focus = 'repair';
+    for (let i = 0; i < 15 && t.jammedMounts.length > 0; i++) resolveDamage(g);
+    expect(t.jammedMounts).toEqual([]);
+    expect(t.damage.repairLog.some((r) => r.kind === 'turret')).toBe(true);
+  });
+
   it('Reparaturen landen im Reparaturprotokoll', () => {
     const g = game(['destroyer']);
     const t = target(g);

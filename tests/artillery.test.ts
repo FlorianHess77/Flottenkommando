@@ -56,6 +56,33 @@ describe('Trefferberechnung', () => {
     expect(classifyHit(SHIP_CLASSES.battleship, stern).zone).toBe('stern');
   });
 
+  it('Seitliche Treffer in Turmhöhe treffen den Turm, Mittelartillerie ist dünn gepanzert', () => {
+    const g = duel('destroyer', 'battleship', 3000, Math.PI / 2);
+    const t = g.ships[1]!;
+    const spec = SHIP_CLASSES.battleship;
+    const L = spec.length, B = spec.beam;
+    const mi = spec.mounts.findIndex((m) => m.group === 'main');
+    const m = spec.mounts[mi]!;
+    // Ziel fährt nach Osten: Bug bei +x, Steuerbord bei −y (Welt)
+    const z = Math.max(m.z, spec.freeboard) + 1;
+    const hit = segmentShipHit(t, { x: m.x * L, y: t.motion.y - 60, z }, { x: m.x * L, y: t.motion.y + 60, z })!;
+    expect(hit.part).toBe('turret');
+    const info = classifyHit(spec, hit);
+    expect(info.zone).toBe('turret');
+    expect(info.mountIndex).toBe(mi);
+    expect(info.armor).toBe(spec.armor.turret);
+    const si = spec.mounts.findIndex((mm) => mm.group === 'secondary');
+    const sm = spec.mounts[si]!;
+    const sz = Math.max(sm.z, spec.freeboard) + 0.7;
+    // von außen auf die Seite der Lafette (Lafette liegt bei lokalem y = sm.y·B)
+    const wy = t.motion.y - sm.y * B * 3;
+    const sh = segmentShipHit(t, { x: sm.x * L, y: wy, z: sz }, { x: sm.x * L, y: t.motion.y, z: sz })!;
+    const sinfo = classifyHit(spec, sh);
+    expect(sinfo.zone).toBe('turret');
+    expect(spec.mounts[sinfo.mountIndex!]!.group).toBe('secondary');
+    expect(sinfo.armor).toBe(spec.armor.secondary);
+  });
+
   it('gezielte Salve mit richtiger Erhöhung trifft ein breitseitiges Ziel', () => {
     let g = duel('battleship', 'battleship', 6000);
     const e = elevationForRange(bbGun, 6000, undefined, 0, 11.5, 5)!;

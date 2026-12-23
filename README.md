@@ -95,7 +95,7 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    Sehrohrtiefe die Sicht aus nächster Nähe (1,2 km). Geortete U-Boote erscheinen als pulsierender
    hellblauer Umriss. Torpedos schießen U-Boote nur bis Sehrohrtiefe, das Deckgeschütz nur aufgetaucht.
 7. **Schäden:** Im Infopanel zeigt die Zeile „Schäden“ Symbole: 🔥 Brände, 💧 Wasser im Schiff,
-   ↘/↙ Schlagseite, ⚙ Maschinenleistung, „Ruder!“ (blockiert), ✕ zerstörte Lafetten. **🔧** öffnet
+   ↘/↙ Schlagseite, ⚙ Maschinenleistung, „Ruder!“ (blockiert), ✕ zerstörte Lafetten, „Turm!“ (verklemmt). **🔧** öffnet
    den Schadensbericht mit Seitenriss und Draufsicht des Schiffs: Wasser in den Abteilungen,
    Brände, Trefferlöcher, zerstörte Türme, Maschine, Ruder und Schlagseite auf einen Blick. Dort wählst du den **Schwerpunkt der Schadenskontrolle**: Ausgewogen,
    Brände, Lecks oder Reparatur. Der Bericht zeigt **alle Treffer** der Partie als Symbole im
@@ -284,9 +284,18 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 - Es feuern nur Türme, deren Schwenkbereich die gewählte Richtung abdeckt („2/3 Lafetten
   schwenkbar“).
 - Salven pro Zug: Hauptartillerie des Schlachtschiffs 1, sonst 2 pro Waffengruppe. Munition ist begrenzt.
-- Trefferprüfung gegen zwei Quader pro Schiff (Rumpf und Aufbauten). Die Trefferzone ergibt sich
-  aus der Lage: Bug, Heck/Ruder, Mittschiff (Gürtel oder Deck), Brücke, Türme; dahinter Maschine
-  und Munitionskammer.
+- Trefferprüfung gegen Quader: Rumpf, Aufbauten und ein Quader je Geschützturm über dem Deck.
+  Haupttürme haben einen Grundriss von ±20 % der Breite (mindestens 3 m) und eine Höhe von 10 % der
+  Breite (mindestens 1,8 m) über ihrer Barbette. Bei der Mittelartillerie sind es 10 % und 6 %.
+  Granaten treffen Türme also auch von der Seite, nicht nur von oben. Sonst ergibt sich die
+  Trefferzone aus der Lage: Bug, Heck/Ruder, Mittschiff (Gürtel oder Deck), Brücke; dahinter
+  Maschine und Munitionskammer.
+- Die Mittelartillerie hat eigene, dünne Panzerung (Splitterschutz): Zerstörer 10 mm, Leichter
+  Kreuzer 15, Schwerer Kreuzer 25, Schlachtschiff 40, Träger 25. Vorher galt die Panzerung der
+  Haupttürme (beim Schlachtschiff 400 mm). Dadurch war sie praktisch unzerstörbar.
+- Simulation (Schlachtschiff gegen Schlachtschiff, je 400 Salven): Rund 10 % der Treffer landen auf
+  Türmen. Auf 8 km mit HE verklemmen sich dabei rund 9 % der getroffenen Türme. Auf 11 km mit AP
+  fallen rund 20 % aus, als zerstört oder verklemmt.
 - Durchschlag (AP): Durchschlagskraft sinkt mit der Auftreffgeschwindigkeit; die wirksame
   Panzerdicke wächst mit dem Auftreffwinkel. Flache Treffer prallen ab (Abpraller), außer das
   Kaliber ist mindestens 14-mal so dick wie die Panzerung. Zu dünne Ziele werden glatt
@@ -305,8 +314,14 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
 - Zwei Lebenslinien: **Struktur** (fällt sie auf 0, sinkt das Schiff) und **Auftriebsreserve**
   (Wasser im Schiff zehrt sie auf; ist sie verbraucht, läuft das Schiff voll und sinkt).
 - Trefferfolgen nach Zone, nur bei wirksamen Treffern (Durchschlag, HE-Treffer, teils Durchschuss):
-  - **Turm:** Lafette fällt aus (Durchschlag 60 %, HE 20 %). Sie feuert nicht mehr und erscheint
+  - **Turm:** Lafette wird zerstört (Durchschlag 60 %, HE 20 %). Sie feuert nicht mehr und erscheint
     verrußt mit herabhängenden Rohren.
+  - **Turm verklemmt** (auch ohne Durchschlag): Bleibt der Turm heil, kann er sich verklemmen. Das
+    passiert bei wirksamen Treffern mit 30 %. Ab 150 mm Kaliber genügen auch Abpraller und Treffer
+    ohne Durchschlag: 15 %, bei HE ohne Wirkung 10 %. Der Turm feuert dann nicht, bis die
+    Schadenskontrolle ihn frei bekommt. Das gelingt je Runde mit 0,4 × Klassenwert ×
+    Reparaturfaktor (höchstens 90 %). Es steht als Reparatur im Protokoll. Im Infopanel erscheint
+    „Turm!“, im Waffenpanel „(n verklemmt)“, im Schiffsriss ein gelber Turm mit „!“.
   - **Brücke:** Feuerleitung beschädigt (mehr Streuung), selten Ruder blockiert.
   - **Maschine:** weniger Höchstfahrt (bis 20 % Restleistung).
   - **Ruder/Heck:** Ruder klemmt in der aktuellen Lage, bis es repariert ist.

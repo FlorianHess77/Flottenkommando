@@ -533,6 +533,7 @@ export class GameScreen implements Screen {
     const leakRate = d.leaks.reduce((a, l) => a + l.rate, 0);
     const guns = spec.mounts.map((m, i) => ({ m, i })).filter((x) => x.m.group === 'main' || x.m.group === 'secondary');
     const lost = guns.filter((x) => ship.destroyedMounts.includes(x.i)).length;
+    const jammed = guns.filter((x) => ship.jammedMounts.includes(x.i)).length;
     const pct = Math.round((ship.structure / spec.structure) * 100);
     const fireLevel = d.fires.reduce((a, fi) => a + fi.intensity, 0);
     const row = (icon: string, label: string, value: string, level: number): HTMLElement =>
@@ -552,7 +553,9 @@ export class GameScreen implements Screen {
       row('⚙', 'Maschine', d.engine <= 0.01 ? 'volle Leistung' : `${Math.round((1 - d.engine) * 100)} % Leistung`, d.engine / 0.8),
       row('⎈', 'Ruder', d.rudderJam === null ? 'klar' : `klemmt: ${helmText({ mode: 'rudder', rudder: d.rudderJam })}`, d.rudderJam === null ? 0 : 1),
       row('🎯', 'Feuerleitung', ship.fireControlPenalty <= 1.01 ? 'intakt' : `+${Math.round((ship.fireControlPenalty - 1) * 100)} % Streuung`, Math.min(1, (ship.fireControlPenalty - 1) / 1.2)),
-      row('💥', 'Geschütze', lost === 0 ? `alle ${guns.length} bereit` : `${lost} von ${guns.length} zerstört`, guns.length ? lost / guns.length : 0));
+      row('💥', 'Geschütze', lost + jammed === 0 ? `alle ${guns.length} bereit`
+        : [lost ? `${lost} zerstört` : '', jammed ? `${jammed} verklemmt` : ''].filter(Boolean).join(' · ') + ` (von ${guns.length})`,
+      guns.length ? Math.min(1, (lost + jammed * 0.6) / guns.length) : 0));
     const setFocus = (fc: DamageControlFocus): void => {
       try {
         this.commit(setDamageControlFocus(this.state, shipId, fc));
@@ -1049,6 +1052,7 @@ function damageBadges(ship: ShipState): (HTMLElement | string)[] {
   if (d.engine > 0.01) out.push(badge(`⚙${Math.round((1 - d.engine) * 100)}%`));
   if (d.rudderJam !== null) out.push(badge('Ruder!', 'bad'));
   if (ship.destroyedMounts.length > 0) out.push(badge(`✕${ship.destroyedMounts.length}`));
+  if (ship.jammedMounts.length > 0) out.push(badge(ship.jammedMounts.length === 1 ? 'Turm!' : `Türme ${ship.jammedMounts.length}!`, 'bad'));
   return out.length > 0 ? out : ['keine'];
 }
 

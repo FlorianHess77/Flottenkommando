@@ -60,6 +60,8 @@ export interface ShipState {
   aim: Partial<Record<GunGroupId, AimState>>;
   /** Indizes zerstörter Lafetten (siehe ShipClassSpec.mounts) */
   destroyedMounts: number[];
+  /** Verklemmte Lafetten: fallen aus, bis die Schadenskontrolle sie frei bekommt */
+  jammedMounts: number[];
   /** Zustand der Feuerleitung: 1 = intakt; größere Werte = mehr Streuung */
   fireControlPenalty: number;
   damage: DamageState;
@@ -230,7 +232,7 @@ export interface DamageState {
   repairLog: RepairRecord[];
 }
 
-export type RepairKind = 'fireOut' | 'fireDown' | 'leakSealed' | 'leakSlowed' | 'pump' | 'counterflood' | 'engine' | 'fireControl' | 'rudder';
+export type RepairKind = 'fireOut' | 'fireDown' | 'leakSealed' | 'leakSlowed' | 'pump' | 'counterflood' | 'engine' | 'fireControl' | 'rudder' | 'turret';
 
 /** Eine Maßnahme der Schadenskontrolle am Rundenende. */
 export interface RepairRecord {

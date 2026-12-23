@@ -19,7 +19,7 @@ import {
 import { clamp } from './units';
 
 /** Sichtbare Folgen eines Treffers (für Texte in der Animation). */
-export type DamageEffect = 'fire' | 'leak' | 'engine' | 'rudder' | 'fireControl' | 'turret' | 'magazine';
+export type DamageEffect = 'fire' | 'leak' | 'engine' | 'rudder' | 'fireControl' | 'turret' | 'turretJam' | 'magazine';
 
 export const EFFECT_LABEL: Readonly<Record<DamageEffect, string>> = {
   fire: 'Brand!',
@@ -27,7 +27,8 @@ export const EFFECT_LABEL: Readonly<Record<DamageEffect, string>> = {
   engine: 'Maschinenschaden!',
   rudder: 'Ruder blockiert!',
   fireControl: 'Feuerleitung beschädigt!',
-  turret: 'Turm ausgefallen!',
+  turret: 'Turm zerstört!',
+  turretJam: 'Turm verklemmt!',
   magazine: 'Munitionskammer explodiert!',
 };
 
@@ -187,6 +188,18 @@ export interface HitInput {
 }
 
 /**
+ * Chance, dass ein Turmtreffer die Lafette verklemmt (wenn sie nicht zerstört wird).
+ * Nur Granaten ab 150 mm erschüttern einen Turm spürbar.
+ */
+export function turretJamChance(outcome: HitOutcome, caliber: number): number {
+  if (outcome === 'penetration' || outcome === 'heHit' || outcome === 'overpenetration') return 0.3;
+  if (caliber < 150) return 0;
+  if (outcome === 'noPenetration' || outcome === 'ricochet') return 0.15;
+  if (outcome === 'heNoEffect') return 0.1;
+  return 0;
+}
+
+/**
  * Wendet einen Granatentreffer an und liefert die sichtbaren Folgen.
  * Reihenfolge: Systemschäden → Wassereinbruch → Brand → Strukturschaden.
  */
@@ -205,9 +218,15 @@ export function applyHit(state: GameState, ship: ShipState, hit: HitInput, by: P
   switch (hit.zone) {
     case 'turret': {
       const m = hit.mountIndex;
-      if (m !== null && !ship.destroyedMounts.includes(m) && chance(rng, pen ? 0.6 : o === 'heHit' ? 0.2 : 0)) {
+      if (m === null || ship.destroyedMounts.includes(m)) break;
+      if (chance(rng, pen ? 0.6 : o === 'heHit' ? 0.2 : 0)) {
         ship.destroyedMounts.push(m);
+        ship.jammedMounts = ship.jammedMounts.filter((j) => j !== m);
         fx.push('turret');
+      } else if (!ship.jammedMounts.includes(m) && chance(rng, turretJamChance(o, caliber))) {
+        // Erschütterung ohne Durchschlag: Drehkranz oder Ladegerät klemmt
+        ship.jammedMounts.push(m);
+        fx.push('turretJam');
       }
       break;
     }
@@ -392,6 +411,14 @@ export function resolveDamage(state: GameState): void {
       d.rudderJam = null;
       notes.push(`${ship.name}: Ruder wieder klar.`);
       repairs.push({ kind: 'rudder', amount: 1 });
+    }
+    if (ship.jammedMounts.length > 0) {
+      const freed = ship.jammedMounts.filter(() => chance(rng, Math.min(0.9, 0.4 * dc * f.repair)));
+      if (freed.length > 0) {
+        ship.jammedMounts = ship.jammedMounts.filter((j) => !freed.includes(j));
+        notes.push(`${ship.name}: ${freed.length === 1 ? 'Turm' : `${freed.length} Türme`} wieder einsatzbereit.`);
+        repairs.push({ kind: 'turret', amount: freed.length });
+      }
     }
     const enginePts = Math.round((engineBefore - d.engine) * 100);
     if (enginePts >= 1) repairs.push({ kind: 'engine', amount: enginePts });

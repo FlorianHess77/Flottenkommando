@@ -92,6 +92,8 @@ export interface ArmorSpec {
   ends: number;
   deck: number;
   turret: number;
+  /** Lafetten der Mittelartillerie (nur Splitterschutz) */
+  secondary: number;
   bridge: number;
 }
 
@@ -160,7 +162,7 @@ const destroyer: ShipClassSpec = {
   freeboard: 5.5,
   superstructureHeight: 7,
   displacement: 2100,
-  armor: { belt: 12, ends: 8, deck: 10, turret: 12, bridge: 8 },
+  armor: { belt: 12, ends: 8, deck: 10, turret: 12, secondary: 10, bridge: 8 },
   structure: 100,
   buoyancy: 100,
   damageControl: 0.5,
@@ -201,7 +203,7 @@ const lightCruiser: ShipClassSpec = {
   freeboard: 7.5,
   superstructureHeight: 10,
   displacement: 9500,
-  armor: { belt: 90, ends: 25, deck: 50, turret: 75, bridge: 40 },
+  armor: { belt: 90, ends: 25, deck: 50, turret: 75, secondary: 15, bridge: 40 },
   structure: 220,
   buoyancy: 220,
   damageControl: 0.55,
@@ -247,7 +249,7 @@ const heavyCruiser: ShipClassSpec = {
   freeboard: 8,
   superstructureHeight: 12,
   displacement: 14000,
-  armor: { belt: 125, ends: 30, deck: 60, turret: 120, bridge: 60 },
+  armor: { belt: 125, ends: 30, deck: 60, turret: 120, secondary: 25, bridge: 60 },
   structure: 300,
   buoyancy: 300,
   damageControl: 0.6,
@@ -294,7 +296,7 @@ const battleship: ShipClassSpec = {
   freeboard: 9,
   superstructureHeight: 18,
   displacement: 45000,
-  armor: { belt: 330, ends: 60, deck: 150, turret: 400, bridge: 250 },
+  armor: { belt: 330, ends: 60, deck: 150, turret: 400, secondary: 40, bridge: 250 },
   structure: 600,
   buoyancy: 600,
   damageControl: 0.7,
@@ -338,7 +340,7 @@ const submarine: ShipClassSpec = {
   freeboard: 2.2,
   superstructureHeight: 3.4,
   displacement: 870,
-  armor: { belt: 0, ends: 0, deck: 0, turret: 0, bridge: 10 },
+  armor: { belt: 0, ends: 0, deck: 0, turret: 0, secondary: 0, bridge: 10 },
   structure: 60,
   buoyancy: 50,
   damageControl: 0.45,
@@ -376,7 +378,7 @@ const carrier: ShipClassSpec = {
   freeboard: 16,
   superstructureHeight: 9,
   displacement: 27000,
-  armor: { belt: 100, ends: 30, deck: 60, turret: 30, bridge: 30 },
+  armor: { belt: 100, ends: 30, deck: 60, turret: 30, secondary: 25, bridge: 30 },
   structure: 420,
   buoyancy: 420,
   damageControl: 0.6,
