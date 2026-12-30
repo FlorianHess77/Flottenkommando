@@ -692,6 +692,7 @@ export class GameScreen implements Screen {
 
   private handleTap(x: number, y: number): void {
     if (this.mode !== 'plan' && this.mode !== 'fire') return;
+    if (this.mode === 'fire' && this.firePanel?.tapScope(x, y)) return;
     const hit = this.world.pick(x, y);
     if (hit.shipId) {
       const ship = this.state.ships.find((s) => s.id === hit.shipId);

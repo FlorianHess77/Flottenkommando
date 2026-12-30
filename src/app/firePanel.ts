@@ -313,7 +313,6 @@ export class FirePanel {
     if (!spec || !aim) return;
     const st = torpedoStatus(ship, aim.bearing)!;
     this.torpEls.bearing.textContent = `${bearingText(aim.bearing)}°`;
-    this.scope?.keepInView(aim.bearing);
     const ws = ship.weapons.torpedo!;
     const fired = ws.salvosFired > 0 && !this.d.practice ? `${ws.salvosFired} in diesem Zug abgefeuert · ` : '';
     const left = this.d.practice ? '' : `${st.ammo} übrig · `;
@@ -497,8 +496,6 @@ export class FirePanel {
     this.valueEls.range.replaceChildren(...lines.map((l) => el('div', { text: l })));
     // Richtungslinie mit fester Länge – unabhängig von Geschütz und Rohrerhöhung
     const len = AIM_LINE_LENGTH;
-    // Auch im Fernglas wird mit der Linie gezielt; das Glas folgt nur, wenn sie aus dem Bild läuft
-    this.scope?.keepInView(aim.bearing);
     this.d.world.setAimLine({ x: ship.motion.x, y: ship.motion.y }, aim.bearing, len, len);
     this.d.world.setCrosshair(assist ? this.predictImpact(ship, gun, aim) : null);
   }
@@ -538,14 +535,30 @@ export class FirePanel {
     if (this.salvo) return;
     this.ensureGroup();
     const ship = this.ship();
-    if (this.scope && ship) this.scope.setShip(ship);
-    else if (this.scope) this.closeScope();
+    if (this.scope && ship) {
+      this.scope.setShip(ship);
+      this.scope.keepInView(this.scopeBearing(ship));
+    } else if (this.scope) this.closeScope();
     this.render();
   }
 
+  /**
+   * Tippen im Fernglas: richtet die Linie genau auf die angetippte Stelle aus (auch auf einen
+   * Punkt vor dem Ziel). Das Glas bleibt stehen. Liefert false, wenn das Fernglas zu ist.
+   */
+  tapScope(clientX: number, clientY: number): boolean {
+    if (!this.scope) return false;
+    const b = this.scope.bearingAt(clientX, clientY);
+    if (b === null || this.salvo) return true;
+    if (this.special === 'torpedo') this.changeTorpedo({ bearing: wrapAngle(b) });
+    else if (!this.special && this.aim()) {
+      this.changeAim({ bearing: wrapAngle(b) });
+      this.render();
+    }
+    return true;
+  }
+
   tapEnemy(id: string): void {
-    // Im Fernglas wird nur über die rote Linie gezielt, nicht durch Antippen
-    if (this.scope) return;
     const ship = this.ship();
     const tgt = this.d.getState().ships.find((s) => s.id === id);
     if (!ship || !tgt || this.salvo) return;
@@ -568,7 +581,6 @@ export class FirePanel {
   }
 
   tapWater(p: { x: number; y: number }): void {
-    if (this.scope) return;
     const ship = this.ship();
     if (!ship || this.salvo) return;
     this.target = null;
