@@ -167,7 +167,7 @@ kommt dann der Übergabebildschirm.
 | Tippen auf eigenes Schiff | Schiff auswählen |
 | Tippen aufs Wasser (Planung) | Zielkurs auf diesen Punkt |
 | Doppeltipp auf ein Schiff | Kamera fokussiert das Schiff |
-| **🔭 Fernglas** (Feuerphase) | Vergrößerter Blick von der Brücke: wischen schaut umher, zwei Finger / Mausrad zoomen (4–24×). Tippen richtet die Linie (Geschütze, Torpedos) genau auf die angetippte Stelle aus. Das Glas bleibt stehen, wenn sich die Linie bewegt, auch wenn sie aus dem Bild läuft. Das Schiff wechselt man bei geschlossenem Fernglas. Der Entfernungsmesser zeigt das Schiff im Fadenkreuz |
+| **🔭 Fernglas** (Feuerphase) | Vergrößerter Blick von der Brücke: wischen schaut umher, zwei Finger / Mausrad zoomen (4–24×). Tippen richtet die Linie (Geschütze, Torpedos) genau auf die angetippte Stelle aus. Das Glas bleibt stehen, wenn sich die Linie bewegt, auch wenn sie aus dem Bild läuft. Tippen auf ein anderes eigenes Schiff wechselt dorthin. Der Entfernungsmesser zeigt das Schiff im Fadenkreuz |
 | **⌖ Zum Schiff** | Erscheint oben mittig, wenn die Kamera weit herausgezoomt oder weggeschoben ist (auch in der Karte): zurück zum gewählten Schiff |
 | **Karte** | Übersichtskarte von oben (Norden oben, 1-km-Gitter). Erneut tippen kehrt zum gewählten Schiff zurück |
 | **☰** / Android-Zurück-Taste | Pausenmenü (Einstellungen, Hauptmenü) |
@@ -650,8 +650,8 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   Feuern; ohne sie beobachtet man die Einschläge im Glas. Beim Schließen übernimmt die
   Orbitkamera Blickrichtung und Standort des Glases. Sie dreht den kürzesten Weg und blendet das
   Sichtfeld weich auf 50° zurück. Vorher sprang sie je nach Blickrichtung zur alten Stellung
-  zurück und drehte teils fast einmal im Kreis. Im Fernglas wählt Antippen kein Ziel und kein
-  Schiff, sondern richtet nur die Linie auf die angetippte Stelle. Wischen, zwei Finger und Tippen
+  zurück und drehte teils fast einmal im Kreis. Im Fernglas wählt Antippen kein Ziel, sondern
+  richtet die Linie auf die angetippte Stelle; nur ein anderes eigenes Schiff wird ausgewählt. Wischen, zwei Finger und Tippen
   auf den schwarzen Rand verstellen sie nicht.
 - Qualitätsstufen ändern Pixeldichte (1 / 1,5 / 2), Antialiasing, Feinheit des Meeresgitters und
   die Kräuselwellen.
