@@ -693,6 +693,9 @@ export class GameScreen implements Screen {
   private handleTap(x: number, y: number): void {
     if (this.mode !== 'plan' && this.mode !== 'fire') return;
     const hit = this.world.pick(x, y);
+    // Im Fernglas wechselt Tippen auf ein eigenes Schiff dorthin, alles andere richtet die Linie aus
+    const ownHit = this.state.ships.some((s) => s.id === hit.shipId && s.owner === this.me);
+    if (this.mode === 'fire' && !ownHit && this.firePanel?.tapScope(x, y)) return;
     if (hit.shipId) {
       const ship = this.state.ships.find((s) => s.id === hit.shipId);
       if (!ship) return;

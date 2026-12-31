@@ -61,7 +61,7 @@ Das Spiel ist für das **Querformat** gebaut. Ist das Querformat nicht gesperrt 
    **Höhe** (Rohrerhöhung, ±0,5° / ±0,02°) einstellen; die Knöpfe lassen sich gedrückt halten
    und werden dabei schneller. Die
    dünne rote Linie (1,2 km) zeigt nur die Schussrichtung (immer gleich lang, sie verrät die Weite nicht). Antippen
-   eines Gegners richtet die Seite auf ihn aus (nicht im Fernglas: dort zielt man nur mit der roten Linie). **FEUER!** schießt eine Salve; die Kamera folgt den
+   eines Gegners richtet die Seite auf ihn aus (im Fernglas richtet Tippen die Linie genau auf die angetippte Stelle). **FEUER!** schießt eine Salve; die Kamera folgt den
    Granaten (überspringbar). Jede Gruppe hat pro Zug eine begrenzte Zahl Salven. Die eigenen
    Einschläge bleiben als Markierungen stehen (orange = Treffer, weiß = Fehlschuss), so dass man sich
    wie bei echtem Einschießen herantasten kann. Sie erscheinen erst, wenn die Granate einschlägt. Dann **Zug beenden ✓** (oben rechts).
@@ -167,7 +167,7 @@ kommt dann der Übergabebildschirm.
 | Tippen auf eigenes Schiff | Schiff auswählen |
 | Tippen aufs Wasser (Planung) | Zielkurs auf diesen Punkt |
 | Doppeltipp auf ein Schiff | Kamera fokussiert das Schiff |
-| **🔭 Fernglas** (Feuerphase) | Vergrößerter Blick von der Brücke: wischen schaut umher, zwei Finger / Mausrad zoomen (4–24×). Es richtet nichts aus – gezielt wird wie immer mit Seite/Höhe und der Linie; läuft die Linie aus dem Bild, folgt das Glas. Der Entfernungsmesser zeigt das Schiff im Fadenkreuz |
+| **🔭 Fernglas** (Feuerphase) | Vergrößerter Blick von der Brücke: wischen schaut umher, zwei Finger / Mausrad zoomen (4–24×). Tippen richtet die Linie (Geschütze, Torpedos) genau auf die angetippte Stelle aus. Das Glas bleibt stehen, wenn sich die Linie bewegt, auch wenn sie aus dem Bild läuft. Tippen auf ein anderes eigenes Schiff wechselt dorthin. Der Entfernungsmesser zeigt das Schiff im Fadenkreuz |
 | **⌖ Zum Schiff** | Erscheint oben mittig, wenn die Kamera weit herausgezoomt oder weggeschoben ist (auch in der Karte): zurück zum gewählten Schiff |
 | **Karte** | Übersichtskarte von oben (Norden oben, 1-km-Gitter). Erneut tippen kehrt zum gewählten Schiff zurück |
 | **☰** / Android-Zurück-Taste | Pausenmenü (Einstellungen, Hauptmenü) |
@@ -650,8 +650,9 @@ Diese kleineren Entscheidungen habe ich selbst getroffen. Alle lassen sich ände
   Feuern; ohne sie beobachtet man die Einschläge im Glas. Beim Schließen übernimmt die
   Orbitkamera Blickrichtung und Standort des Glases. Sie dreht den kürzesten Weg und blendet das
   Sichtfeld weich auf 50° zurück. Vorher sprang sie je nach Blickrichtung zur alten Stellung
-  zurück und drehte teils fast einmal im Kreis. Im Fernglas wählt Antippen kein Ziel mehr, damit
-  ein Wischer zum Umsehen nicht versehentlich die Richtung verstellt.
+  zurück und drehte teils fast einmal im Kreis. Im Fernglas wählt Antippen kein Ziel, sondern
+  richtet die Linie auf die angetippte Stelle; nur ein anderes eigenes Schiff wird ausgewählt. Wischen, zwei Finger und Tippen
+  auf den schwarzen Rand verstellen sie nicht.
 - Qualitätsstufen ändern Pixeldichte (1 / 1,5 / 2), Antialiasing, Feinheit des Meeresgitters und
   die Kräuselwellen.
 - Keine Schatten (zu teuer auf Mittelklasse-Handys).

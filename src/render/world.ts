@@ -458,7 +458,7 @@ export class WorldView {
     ray.setFromCamera(ndc, this.engine.rig.camera);
     let best: { id: string; d: number } | null = null;
     for (const [id, e] of this.entries) {
-      if (e.ship.sunk || e.hidden) continue;
+      if (e.ship.sunk || e.hidden || id === this.scopeShip) continue;
       const hits = ray.intersectObject(e.view.model.body, true);
       const h = hits[0];
       if (h && (!best || h.distance < best.d)) best = { id, d: h.distance };
@@ -471,7 +471,7 @@ export class WorldView {
       const pxScale = (Math.tan((this.engine.rig.camera.fov * Math.PI) / 360) * 2) / (window.innerHeight || 1);
       const tol = this.engine.rig.camera.position.distanceTo(hit) * pxScale * 28;
       for (const [id, e] of this.entries) {
-        if (e.ship.sunk || e.hidden) continue;
+        if (e.ship.sunk || e.hidden || id === this.scopeShip) continue;
         const d = Math.hypot(e.display.x - water.x, e.display.y - water.y);
         if (d < Math.max(tol, SHIP_CLASSES[e.ship.classId].length * 0.6) && (!best || d < best.d)) best = { id, d };
       }

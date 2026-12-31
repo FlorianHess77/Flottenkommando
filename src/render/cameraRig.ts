@@ -249,7 +249,8 @@ export class CameraRig {
     if (!this.enabled) return;
     this.element.setPointerCapture(e.pointerId);
     this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, t: performance.now() });
-    this.moved = false;
+    // Mehrere Finger sind nie ein Tippen
+    this.moved = this.pointers.size > 1;
     if (this.pointers.size === 2) {
       const [a, b] = this.twoPointers();
       this.lastPinch = Math.hypot(a.x - b.x, a.y - b.y);
@@ -301,6 +302,11 @@ export class CameraRig {
     if (!p || this.moved || this.pointers.size > 0 || e.type === 'pointercancel') return;
     const now = performance.now();
     if (now - p.t > 400) return;
+    if (this.scope) {
+      // Im Fernglas zählt jedes Tippen einzeln (Linie schnell nachsetzen), kein Doppeltipp
+      this.onTap?.(e.clientX, e.clientY);
+      return;
+    }
     if (now - this.lastTapTime < 320 && Math.hypot(e.clientX - this.lastTapPos.x, e.clientY - this.lastTapPos.y) < 40) {
       this.lastTapTime = 0;
       this.onDoubleTap?.(e.clientX, e.clientY);

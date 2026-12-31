@@ -418,6 +418,7 @@ export class Sandbox implements Screen {
 
   private handleTap(x: number, y: number): void {
     if (this.mode !== 'fire' || !this.firePanel) return;
+    if (this.firePanel.tapScope(x, y)) return;
     const hit = this.world.pick(x, y);
     if (hit.shipId && hit.shipId !== this.ownId) this.firePanel.tapEnemy(hit.shipId);
     else if (!hit.shipId && hit.water) this.firePanel.tapWater(hit.water);

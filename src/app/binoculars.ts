@@ -25,6 +25,12 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
   return e;
 }
 
+/** Die beiden Sehkreise: Radius und seitlicher Versatz zur Bildmitte (Pixel). */
+function eyepieces(w: number, h: number): { r: number; off: number } {
+  const r = Math.min(h * 0.56, w * 0.3);
+  return { r, off: r * 0.64 };
+}
+
 /** Seitenrichtung mit einer Nachkommastelle. */
 function bearingText(b: number): string {
   let d = Math.round(((b / DEG) % 360 + 360) % 360 * 10) / 10;
@@ -54,7 +60,7 @@ export class Binoculars {
     this.reticle = svg('g', { class: 'scope-reticle' });
     this.svgEl.append(this.vignette, this.reticle);
     this.overlay = el('div', { class: 'scope-overlay' }, this.svgEl, this.topText, this.rangeText,
-      el('div', { class: 'scope-help', text: 'Wischen: umsehen · Zwei Finger / Mausrad: Zoom · Zielen wie gewohnt mit der Linie' }));
+      el('div', { class: 'scope-help', text: 'Wischen: umsehen · Zwei Finger / Mausrad: Zoom · Tippen: Linie ausrichten' }));
     parent.prepend(this.overlay);
     this.placeEye(ship);
     engine.rig.scope = { eye: this.eye.clone(), bearing, pitch: -0.002, zoom: 8, shownZoom: 8 };
@@ -73,12 +79,24 @@ export class Binoculars {
     if (Math.abs(d) > 1e-7) s.bearing += d;
   }
 
-  /** Glas nur nachführen, wenn die Peilung `b` (Ziellinie) den sichtbaren Bereich verlässt. */
+  /** Glas auf die Peilung `b` (Ziellinie) richten, falls sie außerhalb des Bildes liegt (Schiffswechsel). */
   keepInView(b: number): void {
     const s = this.engine.rig.scope;
     if (!s) return;
     const d = Math.atan2(Math.sin(b - s.bearing), Math.cos(b - s.bearing));
     if (Math.abs(d) > this.engine.rig.scopeHorizontalFov * 0.35) this.setBearing(b);
+  }
+
+  /** Peilung der angetippten Bildstelle; null außerhalb der beiden Sehkreise (schwarzer Rand). */
+  bearingAt(clientX: number, clientY: number): number | null {
+    const w = window.innerWidth, h = window.innerHeight;
+    const { r, off } = eyepieces(w, h);
+    const dy = clientY - h / 2;
+    if (Math.min(Math.hypot(clientX - w / 2 - off, dy), Math.hypot(clientX - w / 2 + off, dy)) > r) return null;
+    const cam = this.engine.rig.camera;
+    // Das Auge steht genau über dem Ursprung der Linie: Die Blickrichtung ist die Peilung
+    const dir = new THREE.Vector3((clientX / w) * 2 - 1, 1 - (clientY / h) * 2, 0.5).unproject(cam).sub(cam.position);
+    return Math.atan2(dir.x, -dir.z);
   }
 
   setShip(ship: ShipState): void {
@@ -135,8 +153,7 @@ export class Binoculars {
     this.svgEl.setAttribute('viewBox', `0 0 ${w} ${h}`);
     const cx = w / 2, cy = h / 2;
     if (sizeChanged) {
-      const r = Math.min(h * 0.56, w * 0.3);
-      const off = r * 0.64;
+      const { r, off } = eyepieces(w, h);
       this.vignette.replaceChildren();
       const defs = svg('defs', {});
       const blur = svg('filter', { id: 'scope-blur', x: '-20%', y: '-20%', width: '140%', height: '140%' });
